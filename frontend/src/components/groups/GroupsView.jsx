@@ -1,10 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { getGroups, createGroup, updateGroup, deleteGroup, uploadImage, getLookups, createLookup, getExchangeRates } from '../../api/client.js';
 import { useToast } from '../Toast.jsx';
 import { useAuth } from '../../App.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import ItemsView from '../items/ItemsView.jsx';
 import ImageGallery from '../ImageGallery.jsx';
+import { buildLookupColorMap, getContrastText } from '../../utils/colors.js';
+
+const SORT_OPTIONS = [
+  { value: 'name', label: 'Name' },
+  { value: 'nationality', label: 'Country' },
+  { value: 'scale', label: 'Scale' },
+  { value: 'period', label: 'Period' },
+];
 
 export default function GroupsView({ collection, onBack }) {
   const [groups, setGroups] = useState([]);
@@ -13,11 +21,22 @@ export default function GroupsView({ collection, onBack }) {
   const [showModal, setShowModal] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [sortBy, setSortBy] = useState('name');
+  const [periodColors, setPeriodColors] = useState({});
+  const [nationalityColors, setNationalityColors] = useState({});
+  const [scaleColors, setScaleColors] = useState({});
   const toast = useToast();
   const { auth } = useAuth();
   const isAdmin = auth?.role === 'ADMIN';
 
   useEffect(() => { load(); }, [collection.id]);
+
+  useEffect(() => {
+    if (collection.category !== 'MINIATURE') return;
+    getLookups('PERIOD').then(l => setPeriodColors(buildLookupColorMap(l))).catch(() => {});
+    getLookups('NATIONALITY').then(l => setNationalityColors(buildLookupColorMap(l))).catch(() => {});
+    getLookups('SCALE').then(l => setScaleColors(buildLookupColorMap(l))).catch(() => {});
+  }, [collection.id, collection.category]);
 
   async function load() {
     setLoading(true);
@@ -30,6 +49,27 @@ export default function GroupsView({ collection, onBack }) {
       setLoading(false);
     }
   }
+
+  const sortedGroups = useMemo(() => {
+    const list = [...groups];
+    if (sortBy === 'nationality') {
+      list.sort((a, b) => (a.nationalityName || '').localeCompare(b.nationalityName || ''));
+    } else if (sortBy === 'period') {
+      list.sort((a, b) => (a.periodName || '').localeCompare(b.periodName || ''));
+    } else if (sortBy === 'scale') {
+      list.sort((a, b) => {
+        const numA = parseFloat(a.scaleName);
+        const numB = parseFloat(b.scaleName);
+        if (Number.isNaN(numA) && Number.isNaN(numB)) return (a.scaleName || '').localeCompare(b.scaleName || '');
+        if (Number.isNaN(numA)) return 1;
+        if (Number.isNaN(numB)) return -1;
+        return numA - numB;
+      });
+    } else {
+      list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    }
+    return list;
+  }, [groups, sortBy]);
 
   async function handleSave(formData, pendingFiles = []) {
     try {
@@ -88,6 +128,18 @@ export default function GroupsView({ collection, onBack }) {
           <div className="panel-title">{collection.name}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{groupLabel}s ({groups.length})</div>
         </div>
+        {collection.category === 'MINIATURE' && groups.length > 1 && (
+          <select
+            className="form-control"
+            style={{ maxWidth: 160 }}
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+          >
+            {SORT_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>Sort: {opt.label}</option>
+            ))}
+          </select>
+        )}
         {isAdmin && (
           <button className="btn btn-primary btn-sm" onClick={() => { setEditTarget(null); setShowModal(true); }}>
             + New {groupLabel}
@@ -104,26 +156,47 @@ export default function GroupsView({ collection, onBack }) {
             <p>No {groupLabel.toLowerCase()}s yet.</p>
           </div>
         ) : (
-          groups.map(group => (
-            <div key={group.id} className="list-item" onClick={() => setSelectedGroup(group)}>
-              <div className="list-item-content">
-                <div className="list-item-title">{group.name}</div>
-                {(group.scaleName || group.periodName || group.nationalityName) && (
-                  <div className="list-item-subtitle">
-                    {[group.scaleName, group.periodName, group.nationalityName].filter(Boolean).join(' · ')}
+          sortedGroups.map(group => {
+            const periodColor = group.periodId ? periodColors[group.periodId] : null;
+            const nationalityColor = group.nationalityId ? nationalityColors[group.nationalityId] : null;
+            const scaleColor = group.scaleId ? scaleColors[group.scaleId] : null;
+            const itemStyle = periodColor
+              ? {
+                  background: `color-mix(in srgb, ${periodColor} 40%, var(--bg2))`,
+                  ...(nationalityColor && { borderLeft: `4px solid ${nationalityColor}` }),
+                }
+              : (nationalityColor ? { borderLeft: `4px solid ${nationalityColor}` } : undefined);
+            return (
+              <div key={group.id} className="list-item" style={itemStyle} onClick={() => setSelectedGroup(group)}>
+                <div className="list-item-content">
+                  <div className="list-item-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.name}</span>
+                    {group.scaleName && scaleColor && (
+                      <span
+                        className="scale-badge"
+                        style={{ background: scaleColor, color: getContrastText(scaleColor) }}
+                      >
+                        {group.scaleName}
+                      </span>
+                    )}
+                  </div>
+                  {(group.scaleName || group.periodName || group.nationalityName) && (
+                    <div className="list-item-subtitle">
+                      {[group.scaleName, group.periodName, group.nationalityName].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  {group.description && <div className="list-item-subtitle">{group.description}</div>}
+                  {group.notes && <div className="list-item-subtitle" style={{ fontStyle: 'italic' }}>{group.notes}</div>}
+                </div>
+                {isAdmin && (
+                  <div className="list-item-actions" onClick={e => e.stopPropagation()}>
+                    <button className="btn btn-icon" onClick={() => { setEditTarget(group); setShowModal(true); }}>✏️</button>
+                    <button className="btn btn-icon" onClick={() => setDeleteTarget(group)}>🗑️</button>
                   </div>
                 )}
-                {group.description && <div className="list-item-subtitle">{group.description}</div>}
-                {group.notes && <div className="list-item-subtitle" style={{ fontStyle: 'italic' }}>{group.notes}</div>}
               </div>
-              {isAdmin && (
-                <div className="list-item-actions" onClick={e => e.stopPropagation()}>
-                  <button className="btn btn-icon" onClick={() => { setEditTarget(group); setShowModal(true); }}>✏️</button>
-                  <button className="btn btn-icon" onClick={() => setDeleteTarget(group)}>🗑️</button>
-                </div>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
