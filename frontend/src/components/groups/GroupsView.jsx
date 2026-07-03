@@ -5,7 +5,7 @@ import { useAuth } from '../../App.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import ItemsView from '../items/ItemsView.jsx';
 import ImageGallery from '../ImageGallery.jsx';
-import { getLookupColor, getContrastText } from '../../utils/colors.js';
+import { buildLookupColorMap, getContrastText } from '../../utils/colors.js';
 
 const SORT_OPTIONS = [
   { value: 'name', label: 'Name' },
@@ -13,12 +13,6 @@ const SORT_OPTIONS = [
   { value: 'scale', label: 'Scale' },
   { value: 'period', label: 'Period' },
 ];
-
-function toIdMap(lookups) {
-  const map = {};
-  for (const l of lookups) map[l.id] = l;
-  return map;
-}
 
 export default function GroupsView({ collection, onBack }) {
   const [groups, setGroups] = useState([]);
@@ -28,9 +22,9 @@ export default function GroupsView({ collection, onBack }) {
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [sortBy, setSortBy] = useState('name');
-  const [periodsById, setPeriodsById] = useState({});
-  const [nationalitiesById, setNationalitiesById] = useState({});
-  const [scalesById, setScalesById] = useState({});
+  const [periodColors, setPeriodColors] = useState({});
+  const [nationalityColors, setNationalityColors] = useState({});
+  const [scaleColors, setScaleColors] = useState({});
   const toast = useToast();
   const { auth } = useAuth();
   const isAdmin = auth?.role === 'ADMIN';
@@ -39,9 +33,9 @@ export default function GroupsView({ collection, onBack }) {
 
   useEffect(() => {
     if (collection.category !== 'MINIATURE') return;
-    getLookups('PERIOD').then(l => setPeriodsById(toIdMap(l))).catch(() => {});
-    getLookups('NATIONALITY').then(l => setNationalitiesById(toIdMap(l))).catch(() => {});
-    getLookups('SCALE').then(l => setScalesById(toIdMap(l))).catch(() => {});
+    getLookups('PERIOD').then(l => setPeriodColors(buildLookupColorMap(l))).catch(() => {});
+    getLookups('NATIONALITY').then(l => setNationalityColors(buildLookupColorMap(l))).catch(() => {});
+    getLookups('SCALE').then(l => setScaleColors(buildLookupColorMap(l))).catch(() => {});
   }, [collection.id, collection.category]);
 
   async function load() {
@@ -163,12 +157,12 @@ export default function GroupsView({ collection, onBack }) {
           </div>
         ) : (
           sortedGroups.map(group => {
-            const periodColor = getLookupColor(periodsById[group.periodId]);
-            const nationalityColor = getLookupColor(nationalitiesById[group.nationalityId]);
-            const scaleColor = getLookupColor(scalesById[group.scaleId]);
+            const periodColor = group.periodId ? periodColors[group.periodId] : null;
+            const nationalityColor = group.nationalityId ? nationalityColors[group.nationalityId] : null;
+            const scaleColor = group.scaleId ? scaleColors[group.scaleId] : null;
             const itemStyle = periodColor
               ? {
-                  background: `color-mix(in srgb, ${periodColor} 20%, var(--card-bg))`,
+                  background: `color-mix(in srgb, ${periodColor} 40%, var(--bg2))`,
                   ...(nationalityColor && { borderLeft: `4px solid ${nationalityColor}` }),
                 }
               : (nationalityColor ? { borderLeft: `4px solid ${nationalityColor}` } : undefined);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   getLookups, createLookup, updateLookup, deleteLookup,
   getPaintCosts, upsertPaintCost,
@@ -12,7 +12,7 @@ import {
 import { PAINT_QUALITY_LABELS } from '../../config.js';
 import { useToast } from '../Toast.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
-import { getLookupColor } from '../../utils/colors.js';
+import { buildLookupColorMap } from '../../utils/colors.js';
 
 const COLOR_PICKER_TYPES = ['SCALE', 'NATIONALITY', 'PERIOD'];
 
@@ -99,6 +99,7 @@ function LookupListPanel({ type, label, hint }) {
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const toast = useToast();
+  const colorMap = useMemo(() => buildLookupColorMap(items), [items]);
 
   useEffect(() => { load(); }, [type]);
 
@@ -167,7 +168,7 @@ function LookupListPanel({ type, label, hint }) {
                         title={item.color ? item.color : 'Auto-assigned color'}
                         style={{
                           display: 'inline-block', width: 14, height: 14, borderRadius: '50%',
-                          background: getLookupColor(item), border: '1px solid rgba(255,255,255,0.2)',
+                          background: colorMap[item.id], border: '1px solid rgba(255,255,255,0.2)',
                         }}
                       />
                     </td>
@@ -192,7 +193,7 @@ function LookupListPanel({ type, label, hint }) {
       </div>
 
       {showModal && (
-        <LookupModal initial={editTarget} singularLabel={singularLabel} showAbbreviation={type !== 'SCALE'} showPaintLevels={type === 'SCALE'} showColor={COLOR_PICKER_TYPES.includes(type)} onSave={handleSave} onClose={() => { setShowModal(false); setEditTarget(null); }} />
+        <LookupModal initial={editTarget} singularLabel={singularLabel} showAbbreviation={type !== 'SCALE'} showPaintLevels={type === 'SCALE'} showColor={COLOR_PICKER_TYPES.includes(type)} defaultColor={editTarget ? colorMap[editTarget.id] : undefined} onSave={handleSave} onClose={() => { setShowModal(false); setEditTarget(null); }} />
       )}
       {deleteTarget && (
         <ConfirmDialog title={`Delete ${singularLabel}`} message={`Delete "${deleteTarget.label}"?`} danger onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)} />
@@ -201,10 +202,10 @@ function LookupListPanel({ type, label, hint }) {
   );
 }
 
-function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation = true, showPaintLevels = false, showColor = false }) {
+function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation = true, showPaintLevels = false, showColor = false, defaultColor }) {
   const [label, setLabel] = useState(initial?.label || '');
   const [abbreviation, setAbbreviation] = useState(initial?.abbreviation || '');
-  const [color, setColor] = useState(initial?.color || getLookupColor(initial) || '#e94560');
+  const [color, setColor] = useState(initial?.color || defaultColor || '#e94560');
   const [qualityNames, setQualityNames] = useState(
     initial?.qualityNames?.length ? initial.qualityNames : ['']
   );

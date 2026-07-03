@@ -1,15 +1,10 @@
-// Deterministic fallback colors for lookups (Scale/Period/Nationality) that
-// don't have an admin-chosen `color` yet, so every value renders distinctly
-// from the moment it's created.
+// Fallback colors for lookups (Scale/Period/Nationality) that don't have an
+// admin-chosen `color` yet. Colors are assigned per-list using the golden
+// angle (137.508°) so uncolored siblings are always spread evenly around the
+// hue wheel — a plain hash-per-id can put several items in the same list by
+// pure chance (birthday-paradox clustering), which reads as "all the same".
 
-function hashToHue(str) {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash) % 360;
-}
+const GOLDEN_ANGLE = 137.508;
 
 function hslToHex(h, s, l) {
   s /= 100;
@@ -21,10 +16,22 @@ function hslToHex(h, s, l) {
   return `#${toHex(0)}${toHex(8)}${toHex(4)}`;
 }
 
-export function getLookupColor(lookup) {
-  if (lookup?.color) return lookup.color;
-  if (!lookup?.id) return null;
-  return hslToHex(hashToHue(lookup.id), 55, 45);
+// Returns { [lookupId]: hexColor } for a full list of same-type lookups —
+// admin-set colors pass through untouched; unset ones are spaced evenly
+// among themselves so they never collide within this list.
+export function buildLookupColorMap(lookups) {
+  const map = {};
+  let autoIndex = 0;
+  for (const lookup of lookups || []) {
+    if (lookup.color) {
+      map[lookup.id] = lookup.color;
+    } else {
+      const hue = (autoIndex * GOLDEN_ANGLE) % 360;
+      map[lookup.id] = hslToHex(hue, 55, 45);
+      autoIndex++;
+    }
+  }
+  return map;
 }
 
 export function getContrastText(hex) {
