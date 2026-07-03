@@ -46,7 +46,7 @@ async function createLookup(type, event) {
   if (!requireAdmin(event)) return { statusCode: 403, headers: {}, body: JSON.stringify({ message: 'Admin only' }) };
 
   const body = JSON.parse(event.body || '{}');
-  const { label, abbreviation, qualityNames } = body;
+  const { label, abbreviation, qualityNames, color } = body;
   if (!label) return badRequest('label is required');
 
   const id = newId();
@@ -62,6 +62,7 @@ async function createLookup(type, event) {
     createdAt: timestamp,
     updatedAt: timestamp,
     ...(qualityNames !== undefined && { qualityNames }),
+    ...(color !== undefined && { color }),
   };
 
   await ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
@@ -81,6 +82,7 @@ async function updateLookup(type, id, event) {
   if (body.abbreviation !== undefined) { updates.push('abbreviation = :abbreviation'); exprValues[':abbreviation'] = body.abbreviation; }
   if (body.active !== undefined) { updates.push('active = :active'); exprValues[':active'] = body.active; }
   if (body.qualityNames !== undefined) { updates.push('qualityNames = :qualityNames'); exprValues[':qualityNames'] = body.qualityNames; }
+  if (body.color !== undefined) { updates.push('color = :color'); exprValues[':color'] = body.color; }
 
   const result = await ddb.send(new UpdateCommand({
     TableName: TABLE_NAME,

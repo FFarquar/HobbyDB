@@ -12,6 +12,9 @@ import {
 import { PAINT_QUALITY_LABELS } from '../../config.js';
 import { useToast } from '../Toast.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
+import { getLookupColor } from '../../utils/colors.js';
+
+const COLOR_PICKER_TYPES = ['SCALE', 'NATIONALITY', 'PERIOD'];
 
 // ─── Sidebar structure ───────────────────────────────────────────────────────
 
@@ -149,6 +152,7 @@ function LookupListPanel({ type, label, hint }) {
           <table className="data-table">
             <thead>
               <tr>
+                {COLOR_PICKER_TYPES.includes(type) && <th style={{ width: 28 }}></th>}
                 <th>Label</th>
                 {type === 'SCALE' && <th>Quality Levels</th>}
                 <th style={{ width: 80 }}></th>
@@ -157,6 +161,17 @@ function LookupListPanel({ type, label, hint }) {
             <tbody>
               {items.map(item => (
                 <tr key={item.id}>
+                  {COLOR_PICKER_TYPES.includes(type) && (
+                    <td>
+                      <span
+                        title={item.color ? item.color : 'Auto-assigned color'}
+                        style={{
+                          display: 'inline-block', width: 14, height: 14, borderRadius: '50%',
+                          background: getLookupColor(item), border: '1px solid rgba(255,255,255,0.2)',
+                        }}
+                      />
+                    </td>
+                  )}
                   <td>{item.label}</td>
                   {type === 'SCALE' && (
                     <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
@@ -177,7 +192,7 @@ function LookupListPanel({ type, label, hint }) {
       </div>
 
       {showModal && (
-        <LookupModal initial={editTarget} singularLabel={singularLabel} showAbbreviation={type !== 'SCALE'} showPaintLevels={type === 'SCALE'} onSave={handleSave} onClose={() => { setShowModal(false); setEditTarget(null); }} />
+        <LookupModal initial={editTarget} singularLabel={singularLabel} showAbbreviation={type !== 'SCALE'} showPaintLevels={type === 'SCALE'} showColor={COLOR_PICKER_TYPES.includes(type)} onSave={handleSave} onClose={() => { setShowModal(false); setEditTarget(null); }} />
       )}
       {deleteTarget && (
         <ConfirmDialog title={`Delete ${singularLabel}`} message={`Delete "${deleteTarget.label}"?`} danger onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)} />
@@ -186,9 +201,10 @@ function LookupListPanel({ type, label, hint }) {
   );
 }
 
-function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation = true, showPaintLevels = false }) {
+function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation = true, showPaintLevels = false, showColor = false }) {
   const [label, setLabel] = useState(initial?.label || '');
   const [abbreviation, setAbbreviation] = useState(initial?.abbreviation || '');
+  const [color, setColor] = useState(initial?.color || getLookupColor(initial) || '#e94560');
   const [qualityNames, setQualityNames] = useState(
     initial?.qualityNames?.length ? initial.qualityNames : ['']
   );
@@ -198,7 +214,7 @@ function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation
     e.preventDefault();
     setSaving(true);
     const names = qualityNames.map(n => n.trim()).filter(Boolean);
-    await onSave({ label, abbreviation, ...(showPaintLevels && { qualityNames: names }) });
+    await onSave({ label, abbreviation, ...(showColor && { color }), ...(showPaintLevels && { qualityNames: names }) });
     setSaving(false);
   }
 
@@ -219,6 +235,20 @@ function LookupModal({ initial, singularLabel, onSave, onClose, showAbbreviation
               <div className="form-group">
                 <label>Abbreviation</label>
                 <input className="form-control" value={abbreviation} onChange={e => setAbbreviation(e.target.value)} placeholder="Optional short form" />
+              </div>
+            )}
+            {showColor && (
+              <div className="form-group">
+                <label>Color</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={e => setColor(e.target.value)}
+                    style={{ width: 44, height: 32, padding: 2, background: 'var(--input-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', cursor: 'pointer' }}
+                  />
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Used to color-code this on the Armies list</span>
+                </div>
               </div>
             )}
             {showPaintLevels && (
@@ -650,7 +680,7 @@ function BasingRatesPanel() {
       </div>
       <div className="panel-body">
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-          Cost per base in AUD. Click any cell to edit. Matrix: Base Material × Base Size.
+          Cost per base in AUD. Click any cell to edit. Matrix: Base Size × Base Material.
         </p>
         {loading ? (
           <div className="loading-center"><div className="spinner" /></div>
@@ -662,19 +692,19 @@ function BasingRatesPanel() {
               <table className="data-table" style={{ minWidth: 300 }}>
                 <thead>
                   <tr>
-                    <th>Material</th>
-                    {sizes.map(s => <th key={s.id}>{s.label}</th>)}
+                    <th>Base Size</th>
+                    {materials.map(mat => <th key={mat.id}>{mat.label}</th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {materials.map(mat => (
-                    <tr key={mat.id}>
-                      <td>{mat.label}</td>
-                      {sizes.map(sz => {
+                  {sizes.map(sz => (
+                    <tr key={sz.id}>
+                      <td>{sz.label}</td>
+                      {materials.map(mat => {
                         const key = `${mat.id}|${sz.id}`;
                         const val = getCost(mat.id, sz.id);
                         return (
-                          <td key={sz.id}>
+                          <td key={mat.id}>
                             {editing === key ? (
                               <InlineCostInput initial={val} onSave={v => handleSave(mat.id, sz.id, v)} onCancel={() => setEditing(null)} />
                             ) : (

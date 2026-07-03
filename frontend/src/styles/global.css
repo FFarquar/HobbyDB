@@ -124,6 +124,12 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .chip-TERRAIN   { background: #2e1b4a; color: #c07eff; }
 .chip-OTHER     { background: #3a3a3a; color: #c0c0c0; }
 
+/* ─── Scale badge (dynamic per-lookup color set inline) ────────────────────── */
+.scale-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px;
+  font-weight: 600; flex-shrink: 0;
+}
+
 /* ─── Empty state ──────────────────────────────────────────────────────────── */
 .empty-state { text-align: center; padding: 48px 16px; color: var(--text-muted); }
 .empty-state p { margin-top: 8px; font-size: 14px; }

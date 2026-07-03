@@ -9,8 +9,13 @@
     { "id": "col-book-01", "name": "Books & Publications", "category": "BOOK", "description": "Wargaming and history books", "ownerId": "GLOBAL", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" }
   ],
   "groups": [
-    { "id": "grp-romans-01", "collectionId": "col-miniature-01", "name": "Republican Romans", "description": "15mm Republican Roman army", "notes": "DBM Army list II/33", "postageInboundAmt": 14.50, "postageInboundCurrency": "GBP", "postageReturnAmt": 28.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
-    { "id": "grp-napoleon-01", "collectionId": "col-miniature-01", "name": "Napoleonic French", "description": "6mm Napoleonic French Corps", "notes": "For use with Grande Armée rules", "postageInboundAmt": 8.75, "postageInboundCurrency": "GBP", "postageReturnAmt": 22.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-romans-01", "collectionId": "col-miniature-01", "name": "Republican Romans", "description": "15mm Republican Roman army", "notes": "DBM Army list II/33", "scaleId": "scale-15mm", "scaleName": "15mm", "periodId": "per-ancient", "periodName": "Ancient", "nationalityId": "nat-roman", "nationalityName": "Roman", "postageInboundAmt": 14.50, "postageInboundCurrency": "GBP", "postageReturnAmt": 28.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-napoleon-01", "collectionId": "col-miniature-01", "name": "Napoleonic French", "description": "6mm Napoleonic French Corps", "notes": "For use with Grande Armée rules", "scaleId": "scale-6mm", "scaleName": "6mm", "periodId": "per-napoleonic", "periodName": "Napoleonic", "nationalityId": "nat-french", "nationalityName": "French", "postageInboundAmt": 8.75, "postageInboundCurrency": "GBP", "postageReturnAmt": 22.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-britishww2-01", "collectionId": "col-miniature-01", "name": "British 8th Army", "description": "28mm Western Desert British forces", "notes": "Bolt Action army list", "scaleId": "scale-28mm", "scaleName": "28mm", "periodId": "per-ww2", "periodName": "World War II", "nationalityId": "nat-british", "nationalityName": "British", "postageInboundAmt": 32.00, "postageInboundCurrency": "GBP", "postageReturnAmt": 40.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-germanww2-01", "collectionId": "col-miniature-01", "name": "German Heer", "description": "15mm WWII German infantry division", "notes": "Flames of War", "scaleId": "scale-15mm", "scaleName": "15mm", "periodId": "per-ww2", "periodName": "World War II", "nationalityId": "nat-german", "nationalityName": "German", "postageInboundAmt": 18.50, "postageInboundCurrency": "EUR", "postageReturnAmt": 25.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-greekancient-01", "collectionId": "col-miniature-01", "name": "Greek Hoplites", "description": "25mm Classical Greek city-state army", "notes": "DBA army list", "scaleId": "scale-25mm", "scaleName": "25mm", "periodId": "per-ancient", "periodName": "Ancient", "nationalityId": "nat-greek", "nationalityName": "Greek", "postageInboundAmt": 20.00, "postageInboundCurrency": "USD", "postageReturnAmt": 26.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-britishmedieval-01", "collectionId": "col-miniature-01", "name": "English Medieval Retinue", "description": "25mm Wars of the Roses retinue", "notes": "Perry Miniatures", "scaleId": "scale-25mm", "scaleName": "25mm", "periodId": "per-medieval", "periodName": "Medieval", "nationalityId": "nat-british", "nationalityName": "British", "postageInboundAmt": 15.00, "postageInboundCurrency": "GBP", "postageReturnAmt": 20.00, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
+    { "id": "grp-newarrivals-01", "collectionId": "col-miniature-01", "name": "Unsorted New Arrivals", "description": "Recent purchases, not yet classified", "notes": "Still deciding on scale and period", "postageInboundAmt": null, "postageInboundCurrency": "AUD", "postageReturnAmt": null, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" },
     { "id": "grp-twilight-01", "collectionId": "col-boardgame-01", "name": "Twilight Imperium", "description": "4th Edition + Prophecy of Kings", "notes": "", "postageInboundAmt": null, "postageInboundCurrency": "AUD", "postageReturnAmt": null, "postageReturnCurrency": "AUD", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z" }
   ],
   "items": [
@@ -67,7 +72,7 @@
       { "id": "scale-10mm", "type": "SCALE", "label": "10mm", "abbreviation": "10mm", "sortOrder": 2, "active": true, "qualityNames": ["Wargamer", "Standard", "Collector"] },
       { "id": "scale-15mm", "type": "SCALE", "label": "15mm", "abbreviation": "15mm", "sortOrder": 3, "active": true },
       { "id": "scale-25mm", "type": "SCALE", "label": "25mm", "abbreviation": "25mm", "sortOrder": 4, "active": true, "qualityNames": ["Wargamer", "Standard", "Collector", "Gallery"] },
-      { "id": "scale-28mm", "type": "SCALE", "label": "28mm", "abbreviation": "28mm", "sortOrder": 5, "active": true, "qualityNames": ["Wargamer", "Standard", "Collector", "Gallery"] }
+      { "id": "scale-28mm", "type": "SCALE", "label": "28mm", "abbreviation": "28mm", "sortOrder": 5, "active": true, "qualityNames": ["Wargamer", "Standard", "Collector", "Gallery"], "color": "#e94560" }
     ],
     "MANUFACTURER": [
       { "id": "mfr-ab",     "type": "MANUFACTURER", "label": "AB Miniatures",   "abbreviation": "AB",     "sortOrder": 1, "active": true },
@@ -85,7 +90,7 @@
       { "id": "ft-elephant", "type": "FIGURETYPE", "label": "Elephant",  "abbreviation": "Eleph","sortOrder": 6, "active": true }
     ],
     "NATIONALITY": [
-      { "id": "nat-roman",   "type": "NATIONALITY", "label": "Roman",    "abbreviation": "ROM", "sortOrder": 1, "active": true },
+      { "id": "nat-roman",   "type": "NATIONALITY", "label": "Roman",    "abbreviation": "ROM", "sortOrder": 1, "active": true, "color": "#8b1a2b" },
       { "id": "nat-greek",   "type": "NATIONALITY", "label": "Greek",    "abbreviation": "GRK", "sortOrder": 2, "active": true },
       { "id": "nat-french",  "type": "NATIONALITY", "label": "French",   "abbreviation": "FRN", "sortOrder": 3, "active": true },
       { "id": "nat-british", "type": "NATIONALITY", "label": "British",  "abbreviation": "BRT", "sortOrder": 4, "active": true },
@@ -96,7 +101,7 @@
       { "id": "per-medieval",   "type": "PERIOD", "label": "Medieval",       "abbreviation": "Med",  "sortOrder": 2, "active": true },
       { "id": "per-napoleonic", "type": "PERIOD", "label": "Napoleonic",     "abbreviation": "Nap",  "sortOrder": 3, "active": true },
       { "id": "per-acw",        "type": "PERIOD", "label": "American Civil War", "abbreviation": "ACW", "sortOrder": 4, "active": true },
-      { "id": "per-ww2",        "type": "PERIOD", "label": "World War II",   "abbreviation": "WW2",  "sortOrder": 5, "active": true }
+      { "id": "per-ww2",        "type": "PERIOD", "label": "World War II",   "abbreviation": "WW2",  "sortOrder": 5, "active": true, "color": "#6b7a4a" }
     ],
     "BASESIZE": [
       { "id": "base-none",   "type": "BASESIZE", "label": "Not Based", "abbreviation": "None",   "sortOrder": 0, "active": true },
