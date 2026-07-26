@@ -7,18 +7,31 @@ import { useAuth } from '../../App.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import GroupsView from '../groups/GroupsView.jsx';
 
-export default function CollectionsView() {
+export default function CollectionsView({ navTarget } = {}) {
   const [collections, setCollections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCollection, setSelectedCollection] = useState(null);
+  const [pendingGroupId, setPendingGroupId] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const toast = useToast();
   const { auth } = useAuth();
   const isAdmin = auth?.role === 'ADMIN';
+  const lastNonceRef = useRef(null);
 
   useEffect(() => { load(); }, []);
+
+  // Jump straight to a collection (and optionally an army) when navigated here via a quick link.
+  useEffect(() => {
+    if (!navTarget || navTarget.nonce === lastNonceRef.current || !collections.length) return;
+    const col = collections.find(c => c.id === navTarget.collectionId);
+    if (col) {
+      lastNonceRef.current = navTarget.nonce;
+      setSelectedCollection(col);
+      setPendingGroupId(navTarget.groupId || null);
+    }
+  }, [navTarget, collections]);
 
   async function load() {
     setLoading(true);
@@ -68,6 +81,8 @@ export default function CollectionsView() {
     return (
       <GroupsView
         collection={selectedCollection}
+        targetGroupId={pendingGroupId}
+        onTargetGroupConsumed={() => setPendingGroupId(null)}
         onBack={() => setSelectedCollection(null)}
       />
     );

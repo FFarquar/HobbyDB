@@ -5,6 +5,7 @@ import CollectionsView from './collections/CollectionsView.jsx';
 import ReportsView from './reports/ReportsView.jsx';
 import LookupsView from './lookups/LookupsView.jsx';
 import UsersView from './users/UsersView.jsx';
+import { getReport } from '../api/client.js';
 import { ROLES } from '../config.js';
 
 export const NavigationContext = createContext(null);
@@ -21,6 +22,8 @@ export default function MainLayout() {
   const { auth, handleLogout } = useAuth();
   const [activeView, setActiveView] = useState('collections');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [navTarget, setNavTarget] = useState(null);
+  const [recentArmies, setRecentArmies] = useState([]);
 
   useEffect(() => {
     window.history.pushState({ hobbydb: true }, '');
@@ -30,17 +33,31 @@ export default function MainLayout() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => { loadRecentArmies(); }, []);
+
+  async function loadRecentArmies() {
+    try {
+      const data = await getReport('recent-armies');
+      setRecentArmies(data.armies || []);
+    } catch {
+      // Quick-link widget — failing silently is fine, the Collections view is the source of truth.
+    }
+  }
+
   const isAdmin = auth?.role === ROLES.ADMIN;
 
   const navItems = NAV.filter(n => !n.adminOnly || isAdmin);
 
-  function navigate(key) {
+  function navigate(key, target) {
     setActiveView(key);
     setMobileOpen(false);
+    setNavTarget(target ? { ...target, nonce: Date.now() } : null);
+    if (key === 'collections') loadRecentArmies();
   }
 
   return (
-    <NavigationContext.Provider value={{ navigate }}>
+    <NavigationContext.Provider value={{ navigate, refreshRecentArmies: loadRecentArmies }}>
     <ToastProvider>
       <div className="app-layout">
         {/* Sidebar */}
@@ -56,6 +73,21 @@ export default function MainLayout() {
                 {n.label}
               </div>
             ))}
+            <div className="sidebar-section-title">Recent Armies</div>
+            {recentArmies.length === 0 ? (
+              <div className="sidebar-section-empty">No armies yet</div>
+            ) : (
+              recentArmies.map(a => (
+                <div
+                  key={a.groupId}
+                  className="nav-item nav-item-sub"
+                  title={`${a.groupName} — ${a.collectionName}`}
+                  onClick={() => navigate('collections', { collectionId: a.collectionId, groupId: a.groupId })}
+                >
+                  🪖 {a.groupName}
+                </div>
+              ))
+            )}
           </div>
           <div className="sidebar-footer">
             <div className="sidebar-user">{auth?.loginID} · {auth?.role}</div>
@@ -72,7 +104,7 @@ export default function MainLayout() {
           </div>
 
           {/* View */}
-          {activeView === 'collections' && <CollectionsView />}
+          {activeView === 'collections' && <CollectionsView navTarget={navTarget} />}
           {activeView === 'reports'     && <ReportsView />}
           {activeView === 'lookups'     && <LookupsView />}
           {activeView === 'users'       && <UsersView />}

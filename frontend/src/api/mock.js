@@ -347,6 +347,23 @@ export async function mockRequest(method, path, body) {
       return { reportType, armies };
     }
 
+    if (reportType === 'recent-armies') {
+      const collectionMap = {};
+      for (const c of (store.collections || [])) collectionMap[c.id] = c;
+      const armies = (store.groups || [])
+        .filter(g => collectionMap[g.collectionId]?.category === 'MINIATURE')
+        .map(g => ({
+          groupId: g.id,
+          groupName: g.name,
+          collectionId: g.collectionId,
+          collectionName: collectionMap[g.collectionId]?.name || g.collectionId,
+          updatedAt: g.updatedAt || g.createdAt,
+        }))
+        .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+        .slice(0, 8);
+      return { reportType, armies };
+    }
+
     if (reportType === 'collection-value') {
       const rateMap = { AUD: 1.0 };
       for (const er of (store.exchangeRates || [])) rateMap[er.currencyCode] = er.rateToAUD;

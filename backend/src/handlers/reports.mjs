@@ -7,6 +7,7 @@ import { ddb, TABLE_NAME, ok, badRequest, serverError } from './_shared.mjs';
 //   collection-value    - estimated USD value per collection (painting + basing cost rollup)
 //   inventory-summary   - total counts by category
 //   value-by-army       - figure price + paint + basing cost per army (AUD)
+//   recent-armies       - most recently added/edited armies, newest first
 
 export const handler = async (event) => {
   const pathParams = event.pathParameters || {};
@@ -19,7 +20,8 @@ export const handler = async (event) => {
       case 'collection-value': return await collectionValue();
       case 'inventory-summary': return await inventorySummary();
       case 'value-by-army': return await valueByArmy();
-      default: return badRequest(`Unknown report type: ${reportType}. Valid types: figures-by-scale, figures-by-period, collection-value, inventory-summary, value-by-army`);
+      case 'recent-armies': return await recentArmies();
+      default: return badRequest(`Unknown report type: ${reportType}. Valid types: figures-by-scale, figures-by-period, collection-value, inventory-summary, value-by-army, recent-armies`);
     }
   } catch (err) {
     return serverError(err);
@@ -308,4 +310,29 @@ async function valueByArmy() {
 
   armies.sort((a, b) => b.totalAUD - a.totalAUD);
   return ok({ reportType: 'value-by-army', armies });
+}
+
+const RECENT_ARMIES_LIMIT = 8;
+
+async function recentArmies() {
+  const [groupsData, collectionsData] = await Promise.all([scanAllGroups(), scanAllCollections()]);
+
+  const collectionMap = {};
+  for (const c of collectionsData) {
+    if (c.id) collectionMap[c.id] = c;
+  }
+
+  const armies = groupsData
+    .filter(g => collectionMap[g.collectionId]?.category === 'MINIATURE')
+    .map(g => ({
+      groupId: g.id,
+      groupName: g.name,
+      collectionId: g.collectionId,
+      collectionName: collectionMap[g.collectionId]?.name || g.collectionId,
+      updatedAt: g.updatedAt || g.createdAt,
+    }))
+    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+    .slice(0, RECENT_ARMIES_LIMIT);
+
+  return ok({ reportType: 'recent-armies', armies });
 }
