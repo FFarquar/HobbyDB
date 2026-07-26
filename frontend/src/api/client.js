@@ -167,7 +167,8 @@ export async function uploadImage(file, entityId, entityLabel) {
     return key;
   }
   const { uploadUrl, key } = await api.post('/images/upload-url', { filename: compressed.name, contentType: compressed.type, entityId, entityLabel });
-  await fetch(uploadUrl, { method: 'PUT', body: compressed, headers: { 'Content-Type': compressed.type } });
+  const putResp = await fetch(uploadUrl, { method: 'PUT', body: compressed, headers: { 'Content-Type': compressed.type } });
+  if (!putResp.ok) throw new Error(`Photo upload failed (${putResp.status}). Please try again.`);
   await registerImage({ entityId, key, filename: compressed.name, contentType: compressed.type });
   return key;
 }

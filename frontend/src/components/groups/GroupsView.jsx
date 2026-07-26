@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { getGroups, createGroup, updateGroup, deleteGroup, uploadImage, getLookups, createLookup, getExchangeRates } from '../../api/client.js';
 import { useToast } from '../Toast.jsx';
 import { useAuth } from '../../App.jsx';
+import { useNavigate } from '../MainLayout.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import ItemsView from '../items/ItemsView.jsx';
 import ImageGallery from '../ImageGallery.jsx';
@@ -14,7 +15,7 @@ const SORT_OPTIONS = [
   { value: 'period', label: 'Period' },
 ];
 
-export default function GroupsView({ collection, onBack }) {
+export default function GroupsView({ collection, onBack, targetGroupId, onTargetGroupConsumed }) {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedGroup, setSelectedGroup] = useState(null);
@@ -28,8 +29,19 @@ export default function GroupsView({ collection, onBack }) {
   const toast = useToast();
   const { auth } = useAuth();
   const isAdmin = auth?.role === 'ADMIN';
+  const { refreshRecentArmies } = useNavigate() || {};
 
   useEffect(() => { load(); }, [collection.id]);
+
+  // Jump straight to a specific army when navigated here via a quick link.
+  useEffect(() => {
+    if (!targetGroupId || !groups.length) return;
+    const g = groups.find(g => g.id === targetGroupId);
+    if (g) {
+      setSelectedGroup(g);
+      onTargetGroupConsumed?.();
+    }
+  }, [targetGroupId, groups]);
 
   useEffect(() => {
     if (collection.category !== 'MINIATURE') return;
@@ -88,6 +100,7 @@ export default function GroupsView({ collection, onBack }) {
       }
       setShowModal(false);
       setEditTarget(null);
+      if (collection.category === 'MINIATURE') refreshRecentArmies?.();
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -98,6 +111,7 @@ export default function GroupsView({ collection, onBack }) {
       await deleteGroup(collection.id, deleteTarget.id);
       setGroups(gs => gs.filter(g => g.id !== deleteTarget.id));
       if (selectedGroup?.id === deleteTarget.id) setSelectedGroup(null);
+      if (collection.category === 'MINIATURE') refreshRecentArmies?.();
       toast('Deleted', 'success');
     } catch (err) {
       toast(err.message, 'error');

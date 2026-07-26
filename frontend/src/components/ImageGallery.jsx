@@ -6,8 +6,16 @@ const ImageGallery = forwardRef(function ImageGallery({ entityId, entityLabel },
   const [images,  setImages]  = useState([]);
   const [pending, setPending] = useState([]); // { file, previewUrl }
   const [loading, setLoading] = useState(true);
+  const [viewing, setViewing] = useState(null); // { url, filename } | null
   const toast   = useToast();
   const fileRef = useRef(null);
+
+  useEffect(() => {
+    if (!viewing) return;
+    const onKeyDown = e => { if (e.key === 'Escape') setViewing(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewing]);
 
   useEffect(() => {
     getImages(entityId)
@@ -20,13 +28,19 @@ const ImageGallery = forwardRef(function ImageGallery({ entityId, entityLabel },
   useImperativeHandle(ref, () => ({
     async flush() {
       if (pending.length === 0) return;
-      for (const { file } of pending) {
-        await uploadImage(file, entityId, entityLabel); // throws on failure
+      try {
+        for (const { file } of pending) {
+          await uploadImage(file, entityId, entityLabel);
+        }
+        pending.forEach(p => URL.revokeObjectURL(p.previewUrl));
+        setPending([]);
+      } catch (err) {
+        toast(err.message, 'error');
+        throw err;
+      } finally {
+        const updated = await getImages(entityId);
+        setImages(updated);
       }
-      pending.forEach(p => URL.revokeObjectURL(p.previewUrl));
-      setPending([]);
-      const updated = await getImages(entityId);
-      setImages(updated);
     },
   }));
 
@@ -88,7 +102,8 @@ const ImageGallery = forwardRef(function ImageGallery({ entityId, entityLabel },
               <img
                 src={img.url}
                 alt={img.filename}
-                style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 6, display: 'block' }}
+                onClick={() => setViewing({ url: img.url, filename: img.filename })}
+                style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 6, display: 'block', cursor: 'zoom-in' }}
               />
               <button
                 type="button"
@@ -125,6 +140,25 @@ const ImageGallery = forwardRef(function ImageGallery({ entityId, entityLabel },
           ))}
         </div>
       )}
+
+      {viewing && (
+        <div
+          style={lightboxOverlayStyle}
+          onMouseDown={e => { if (e.target === e.currentTarget) setViewing(null); }}
+        >
+          <button
+            type="button"
+            onClick={() => setViewing(null)}
+            style={lightboxCloseStyle}
+            title="Close"
+          >✕</button>
+          <img
+            src={viewing.url}
+            alt={viewing.filename}
+            style={lightboxImageStyle}
+          />
+        </div>
+      )}
     </div>
   );
 });
@@ -135,6 +169,24 @@ const deleteBtnStyle = {
   border: 'none', borderRadius: '50%',
   width: 20, height: 20, padding: 0,
   cursor: 'pointer', fontSize: 10,
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+};
+
+const lightboxOverlayStyle = {
+  position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)',
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  zIndex: 1001, padding: 32, cursor: 'zoom-out',
+};
+const lightboxImageStyle = {
+  maxWidth: '100%', maxHeight: '100%', objectFit: 'contain',
+  borderRadius: 6, boxShadow: '0 8px 32px rgba(0,0,0,0.6)', cursor: 'default',
+};
+const lightboxCloseStyle = {
+  position: 'absolute', top: 16, right: 16,
+  background: 'rgba(0,0,0,0.65)', color: '#fff',
+  border: 'none', borderRadius: '50%',
+  width: 32, height: 32, padding: 0,
+  cursor: 'pointer', fontSize: 16,
   display: 'flex', alignItems: 'center', justifyContent: 'center',
 };
 
