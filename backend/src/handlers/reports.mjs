@@ -78,12 +78,16 @@ async function figuresByScale() {
 }
 
 async function figuresByPeriod() {
-  const items = await scanAllItems();
+  const [items, groupsData] = await Promise.all([scanAllItems(), scanAllGroups()]);
   const miniatures = items.filter(i => i.category === 'MINIATURE');
+
+  const groupMap = {};
+  for (const group of groupsData) groupMap[group.id] = group;
 
   const grouped = {};
   for (const item of miniatures) {
-    const key = item.periodName || item.periodId || 'Unknown';
+    const group = groupMap[item.groupId];
+    const key = group?.periodName || group?.periodId || 'Unknown';
     const totalFigs = (item.numberBases || 0) * figsPerBase(item);
     grouped[key] = (grouped[key] || 0) + totalFigs;
   }
