@@ -8,6 +8,7 @@ const REPORTS = [
   { key: 'figures-by-period',  label: '🗓 Figures by Period',       desc: 'How many miniatures per historical period' },
   { key: 'collection-value',   label: '💵 Collection Value',        desc: 'Estimated AUD value by collection (painting + basing)' },
   { key: 'value-by-army',     label: '🪖 Value by Army',           desc: 'Figure price, paint and basing cost per army (AUD)' },
+  { key: 'all-army-values',  label: '📊 All Army Values',         desc: 'The Value by Army summary for every army in the collection' },
 ];
 
 export default function ReportsView() {
@@ -22,8 +23,11 @@ export default function ReportsView() {
     setLoading(true);
     setData(null);
     try {
-      const result = await getReport(key);
-      setData(result);
+      // 'all-army-values' reuses the value-by-army data (it already covers every army);
+      // only how it's rendered differs, so re-tag reportType to route to the right view.
+      const fetchType = key === 'all-army-values' ? 'value-by-army' : key;
+      const result = await getReport(fetchType);
+      setData({ ...result, reportType: key });
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -140,6 +144,10 @@ function ReportResult({ data }) {
     return <ValueByArmyResult key={data.armies?.map(a => a.groupId).join()} data={data} />;
   }
 
+  if (data.reportType === 'all-army-values') {
+    return <AllArmyValuesResult data={data} />;
+  }
+
   return <pre style={{ fontSize: 12, color: 'var(--text-muted)' }}>{JSON.stringify(data, null, 2)}</pre>;
 }
 
@@ -231,6 +239,83 @@ function ValueByArmyResult({ data }) {
           )}
         </>
       )}
+    </>
+  );
+}
+
+function AllArmyValuesResult({ data }) {
+  const armies = data.armies || [];
+
+  if (!armies.length) {
+    return <p style={{ color: 'var(--text-muted)' }}>No miniature armies found.</p>;
+  }
+
+  const totals = armies.reduce((acc, a) => ({
+    figure: acc.figure + a.totalFigureCostAUD,
+    paint: acc.paint + a.totalPaintCostAUD,
+    basing: acc.basing + a.totalBasingCostAUD,
+    postageIn: acc.postageIn + (a.postageInboundAUD || 0),
+    postageReturn: acc.postageReturn + (a.postageReturnAUD || 0),
+    total: acc.total + a.totalAUD,
+  }), { figure: 0, paint: 0, basing: 0, postageIn: 0, postageReturn: 0, total: 0 });
+
+  return (
+    <>
+      <div className="stats-row" style={{ marginBottom: 16 }}>
+        <div className="stat-card">
+          <div className="stat-value">${totals.figure.toFixed(0)}</div>
+          <div className="stat-label">Figure Cost (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.paint.toFixed(0)}</div>
+          <div className="stat-label">Paint Cost (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.basing.toFixed(0)}</div>
+          <div className="stat-label">Basing Cost (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.postageIn.toFixed(0)}</div>
+          <div className="stat-label">Postage from Fig Seller (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.postageReturn.toFixed(0)}</div>
+          <div className="stat-label">Return Postage to Painters (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.total.toFixed(0)}</div>
+          <div className="stat-label">Total (AUD)</div>
+        </div>
+      </div>
+
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Army</th>
+            <th>Collection</th>
+            <th>Figure Cost (AUD)</th>
+            <th>Paint Cost (AUD)</th>
+            <th>Basing Cost (AUD)</th>
+            <th>Postage from Fig Seller (AUD)</th>
+            <th>Return Postage to Painters (AUD)</th>
+            <th>Total (AUD)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {armies.map(a => (
+            <tr key={a.groupId}>
+              <td>{a.groupName}</td>
+              <td>{a.collectionName}</td>
+              <td>${a.totalFigureCostAUD.toFixed(2)}</td>
+              <td>${a.totalPaintCostAUD.toFixed(2)}</td>
+              <td>${a.totalBasingCostAUD.toFixed(2)}</td>
+              <td>${(a.postageInboundAUD || 0).toFixed(2)}</td>
+              <td>${(a.postageReturnAUD || 0).toFixed(2)}</td>
+              <td>${a.totalAUD.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </>
   );
 }

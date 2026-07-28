@@ -245,11 +245,15 @@ export async function mockRequest(method, path, body) {
 
     if (reportType === 'figures-by-scale' || reportType === 'figures-by-period') {
       const miniatures = store.items.filter(i => i.category === 'MINIATURE');
-      const groupKey = reportType === 'figures-by-scale' ? 'scaleName' : 'periodName';
-      const rowKey = reportType === 'figures-by-scale' ? 'scale' : 'period';
+      const isPeriod = reportType === 'figures-by-period';
+      const rowKey = isPeriod ? 'period' : 'scale';
+      const groupsById = {};
+      for (const g of (store.groups || [])) groupsById[g.id] = g;
       const grouped = {};
       for (const item of miniatures) {
-        const key = item[groupKey] || item[groupKey.replace('Name', 'Id')] || 'Unknown';
+        const key = isPeriod
+          ? (groupsById[item.groupId]?.periodName || groupsById[item.groupId]?.periodId || 'Unknown')
+          : (item.scaleName || item.scaleId || 'Unknown');
         const totalFigs = (item.numberBases || 0) * (item.quantity || 1);
         grouped[key] = (grouped[key] || 0) + totalFigs;
       }
