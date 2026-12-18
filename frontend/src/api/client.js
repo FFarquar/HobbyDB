@@ -81,6 +81,8 @@ export const getPaintCosts = () => api.get('/costs/paint');
 export const upsertPaintCost = (data) => api.put('/costs/paint', data);
 export const getBasingCosts = () => api.get('/costs/basing');
 export const upsertBasingCost = (data) => api.put('/costs/basing', data);
+export const getFlockingCosts = () => api.get('/costs/flocking');
+export const upsertFlockingCost = (data) => api.put('/costs/flocking', data);
 export const getExchangeRates = () => api.get('/costs/exchange');
 export const upsertExchangeRate = (data) => api.put('/costs/exchange', data);
 export const deleteExchangeRate = (code) => api.delete(`/costs/exchange/${encodeURIComponent(code)}`);

@@ -3,6 +3,7 @@ import {
   getLookups, createLookup, updateLookup, deleteLookup,
   getPaintCosts, upsertPaintCost,
   getBasingCosts, upsertBasingCost,
+  getFlockingCosts, upsertFlockingCost,
   getExchangeRates, upsertExchangeRate, deleteExchangeRate,
   getFigureCosts, upsertFigureCost, deleteFigureCost,
   getManufacturerNotes, upsertManufacturerNote,
@@ -13,6 +14,7 @@ import { PAINT_QUALITY_LABELS } from '../../config.js';
 import { useToast } from '../Toast.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import { buildLookupColorMap } from '../../utils/colors.js';
+import { useSort, useSortedRows } from '../../utils/useSort.js';
 
 const COLOR_PICKER_TYPES = ['SCALE', 'NATIONALITY', 'PERIOD'];
 
@@ -37,7 +39,8 @@ const SIDEBAR = [
     items: [
       { key: '__FIGURECOST', label: 'Figure Prices',   hint: 'Purchase price per figure — Manufacturer × Scale × Figure Type (with currency)' },
       { key: '__PAINTING',  label: 'Painting Rates',  hint: 'Commercial painting cost per figure (USD) — Scale × Figure Type × Quality' },
-      { key: '__BASING',    label: 'Basing Rates',    hint: 'Cost per base (AUD) — Base Material × Base Size' },
+      { key: '__BASING',    label: 'Base Material Cost', hint: 'Cost to purchase each base (excludes painting, flocking and glueing)' },
+      { key: '__FLOCKING',  label: 'Flocking Rates',  hint: 'Cost to flock each base (AUD) — by Base Size only, material is irrelevant' },
       { key: '__EXCHANGE',  label: 'Exchange Rates',  hint: 'Conversion rates to AUD for purchase price display' },
     ],
   },
@@ -83,7 +86,8 @@ export default function LookupsView() {
         {!isRateTable && <LookupListPanel type={activeKey} hint={sidebarItem?.hint} label={sidebarItem?.label} />}
         {activeKey === '__FIGURECOST' && <FigureCostPanel />}
         {activeKey === '__PAINTING'  && <PaintingRatesPanel />}
-        {activeKey === '__BASING'    && <BasingRatesPanel />}
+        {activeKey === '__BASING'    && <BaseMaterialCostPanel />}
+        {activeKey === '__FLOCKING'  && <FlockingRatesPanel />}
         {activeKey === '__EXCHANGE'  && <ExchangeRatesPanel />}
       </div>
     </div>
@@ -136,6 +140,8 @@ function LookupListPanel({ type, label, hint }) {
   }
 
   const singularLabel = label?.replace(/s$/, '') || 'Item';
+  const sort = useSort(items, 'label');
+  const sortedItems = sort.sortRows((item, key) => key === 'qualityLevels' ? (item.qualityNames?.length || 0) : item[key]);
 
   return (
     <>
@@ -154,13 +160,13 @@ function LookupListPanel({ type, label, hint }) {
             <thead>
               <tr>
                 {COLOR_PICKER_TYPES.includes(type) && <th style={{ width: 28 }}></th>}
-                <th>Label</th>
-                {type === 'SCALE' && <th>Quality Levels</th>}
+                <th {...sort.thProps('label')}>Label{sort.indicator('label')}</th>
+                {type === 'SCALE' && <th {...sort.thProps('qualityLevels')}>Quality Levels{sort.indicator('qualityLevels')}</th>}
                 <th style={{ width: 80 }}></th>
               </tr>
             </thead>
             <tbody>
-              {items.map(item => (
+              {sortedItems.map(item => (
                 <tr key={item.id}>
                   {COLOR_PICKER_TYPES.includes(type) && (
                     <td>
@@ -337,10 +343,13 @@ function PaintingRatesPanel() {
       .finally(() => setLoading(false));
   }, []);
 
+  const paintingSort = useSort(figureTypes, 'label');
+
   function getFigureTypesForScale(scaleId) {
     const linked = new Set(links.filter(l => l.scaleId === scaleId).map(l => l.figureTypeId));
     return figureTypes.filter(ft => linked.has(ft.id));
   }
+
 
   function getUnlinkedFigureTypes(scaleId) {
     const linked = new Set(links.filter(l => l.scaleId === scaleId).map(l => l.figureTypeId));
@@ -527,13 +536,24 @@ function PaintingRatesPanel() {
                     <table className="data-table" style={{ minWidth: 360 }}>
                       <thead>
                         <tr>
-                          <th>Figure Type</th>
-                          {scaleQualityNames.map((name, i) => <th key={i}>{name}</th>)}
+                          <th {...paintingSort.thProps('label')}>Figure Type{paintingSort.indicator('label')}</th>
+                          {scaleQualityNames.map((name, i) => {
+                            const qKey = `q_${scale.id}_${i + 1}`;
+                            return <th key={i} {...paintingSort.thProps(qKey)}>{name}{paintingSort.indicator(qKey)}</th>;
+                          })}
                           <th style={{ width: 32 }}></th>
                         </tr>
                       </thead>
                       <tbody>
-                        {scaleFts.map(ft => (
+                        {paintingSort.sortRows((ft, key) => {
+                          if (key === 'label') return ft.label;
+                          const m = /^q_(.+)_(\d+)$/.exec(key);
+                          if (m && m[1] === scale.id) {
+                            const rec = getCostRecord(scale.id, ft.id, m[2]);
+                            return rec?.notApplicable ? -1 : (rec?.costUSD ?? -1);
+                          }
+                          return ft.label;
+                        }).filter(ft => scaleFts.includes(ft)).map(ft => (
                           <tr key={ft.id}>
                             <td>{ft.label}</td>
                             {scaleQualityNames.map((name, i) => {
@@ -641,15 +661,16 @@ function PaintingRatesPanel() {
   );
 }
 
-// ─── Basing rates matrix ─────────────────────────────────────────────────────
+// ─── Base material cost matrix ───────────────────────────────────────────────
 
-function BasingRatesPanel() {
+function BaseMaterialCostPanel() {
   const [materials, setMaterials] = useState([]);
   const [sizes, setSizes] = useState([]);
   const [costs, setCosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   const toast = useToast();
+  const sort = useSort(sizes, 'label');
 
   useEffect(() => {
     Promise.all([getLookups('BASEMATERIAL'), getLookups('BASESIZE'), getBasingCosts()])
@@ -674,14 +695,16 @@ function BasingRatesPanel() {
     finally { setEditing(null); }
   }
 
+  const sortedSizes = sort.sortRows((sz, key) => key === 'label' ? sz.label : getCost(key, sz.id));
+
   return (
     <>
       <div className="panel-header">
-        <span className="panel-title">Basing Rates</span>
+        <span className="panel-title">Base Material Cost</span>
       </div>
       <div className="panel-body">
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-          Cost per base in AUD. Click any cell to edit. Matrix: Base Size × Base Material.
+          Cost to purchase each base (excludes painting, flocking and glueing). Click any cell to edit. Matrix: Base Size × Base Material. Click a column heading to sort.
         </p>
         {loading ? (
           <div className="loading-center"><div className="spinner" /></div>
@@ -693,12 +716,12 @@ function BasingRatesPanel() {
               <table className="data-table" style={{ minWidth: 300 }}>
                 <thead>
                   <tr>
-                    <th>Base Size</th>
-                    {materials.map(mat => <th key={mat.id}>{mat.label}</th>)}
+                    <th {...sort.thProps('label')}>Base Size{sort.indicator('label')}</th>
+                    {materials.map(mat => <th key={mat.id} {...sort.thProps(mat.id)}>{mat.label}{sort.indicator(mat.id)}</th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {sizes.map(sz => (
+                  {sortedSizes.map(sz => (
                     <tr key={sz.id}>
                       <td>{sz.label}</td>
                       {materials.map(mat => {
@@ -718,6 +741,93 @@ function BasingRatesPanel() {
                       })}
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ─── Flocking rates (base size only — material is irrelevant) ───────────────
+
+function FlockingRatesPanel() {
+  const [sizes, setSizes] = useState([]);
+  const [costs, setCosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(null);
+  const toast = useToast();
+
+  useEffect(() => {
+    Promise.all([getLookups('BASESIZE'), getFlockingCosts()])
+      .then(([s, c]) => { setSizes(s); setCosts(c); })
+      .catch(err => toast(err.message, 'error'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  function getCost(sizeId) {
+    return costs.find(c => c.sizeId === sizeId)?.costAUD ?? '';
+  }
+
+  async function handleSave(sizeId, val) {
+    try {
+      const updated = await upsertFlockingCost({ sizeId, costAUD: parseFloat(val) });
+      setCosts(cs => {
+        const idx = cs.findIndex(c => c.sizeId === sizeId);
+        return idx === -1 ? [...cs, updated] : cs.map((c, i) => i === idx ? updated : c);
+      });
+      toast('Rate saved', 'success');
+    } catch (err) { toast(err.message, 'error'); }
+    finally { setEditing(null); }
+  }
+
+  const sort = useSort(sizes, 'label');
+  const sortedSizes = sort.sortRows((sz, key) => key === 'label' ? sz.label : getCost(sz.id));
+
+  return (
+    <>
+      <div className="panel-header">
+        <span className="panel-title">Flocking Rates</span>
+      </div>
+      <div className="panel-body">
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+          Cost to flock each base, in AUD. Based purely on Base Size — the base material is irrelevant. Click any cell to edit, or a column heading to sort.
+        </p>
+        {loading ? (
+          <div className="loading-center"><div className="spinner" /></div>
+        ) : sizes.length === 0 ? (
+          <div className="empty-state"><p>Add base sizes in the lookup lists first.</p></div>
+        ) : (
+          <div className="card">
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table" style={{ minWidth: 220 }}>
+                <thead>
+                  <tr>
+                    <th {...sort.thProps('label')}>Base Size{sort.indicator('label')}</th>
+                    <th {...sort.thProps('cost')}>Flocking Cost (AUD){sort.indicator('cost')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedSizes.map(sz => {
+                    const key = sz.id;
+                    const val = getCost(sz.id);
+                    return (
+                      <tr key={sz.id}>
+                        <td>{sz.label}</td>
+                        <td>
+                          {editing === key ? (
+                            <InlineCostInput initial={val} onSave={v => handleSave(sz.id, v)} onCancel={() => setEditing(null)} />
+                          ) : (
+                            <span style={{ cursor: 'pointer', color: val !== '' ? 'var(--text)' : 'var(--text-muted)' }} onClick={() => setEditing(key)}>
+                              {val !== '' ? `$${parseFloat(val).toFixed(2)}` : '—'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -769,6 +879,9 @@ function ExchangeRatesPanel() {
     finally { setDeleteTarget(null); }
   }
 
+  const sort = useSort(rates, 'currencyCode');
+  const sortedRates = sort.sortRows((r, key) => r[key]);
+
   return (
     <>
       <div className="panel-header">
@@ -787,15 +900,15 @@ function ExchangeRatesPanel() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Currency Name</th>
-                <th>1 Unit = AUD</th>
-                <th>Last Updated</th>
+                <th {...sort.thProps('currencyCode')}>Code{sort.indicator('currencyCode')}</th>
+                <th {...sort.thProps('name')}>Currency Name{sort.indicator('name')}</th>
+                <th {...sort.thProps('rateToAUD')}>1 Unit = AUD{sort.indicator('rateToAUD')}</th>
+                <th {...sort.thProps('updatedAt')}>Last Updated{sort.indicator('updatedAt')}</th>
                 <th style={{ width: 80 }}></th>
               </tr>
             </thead>
             <tbody>
-              {[...rates].sort((a, b) => a.currencyCode.localeCompare(b.currencyCode)).map(rate => (
+              {sortedRates.map(rate => (
                 <tr key={rate.currencyCode}>
                   <td style={{ fontWeight: 600, fontFamily: 'monospace', fontSize: 15 }}>{rate.currencyCode}</td>
                   <td>{rate.name}</td>
@@ -1082,6 +1195,14 @@ function FigureCostPanel() {
   }
 
   const cellStyle = { padding: '3px 6px', fontSize: 13 };
+  const figureCostSort = useSort(null, null);
+  function getSortValue(entry, key) {
+    if (key === 'scale') return scales.find(s => s.id === entry.scaleId)?.label || entry.scaleId;
+    if (key === 'material') return materials.find(m => m.id === entry.materialId)?.label || entry.materialId;
+    if (key === 'figureType') return figureTypes.find(f => f.id === entry.figureTypeId)?.label || entry.figureTypeId;
+    if (key === 'price') return Number(entry.cost);
+    return '';
+  }
 
   return (
     <>
@@ -1100,7 +1221,7 @@ function FigureCostPanel() {
           <div className="empty-state"><p>Add currencies in Exchange Rates first before entering figure prices.</p></div>
         ) : (
           manufacturers.map(mfr => {
-            const mfrCosts = getCostsForMfr(mfr.id);
+            const mfrCosts = figureCostSort.applyTo(getCostsForMfr(mfr.id), getSortValue);
             const isAdding = addingMfrId === mfr.id;
             const canAdd = !!(addForm.scaleId && addForm.figureTypeId && addForm.materialId && addForm.cost && addForm.currency);
             return (
@@ -1114,10 +1235,10 @@ function FigureCostPanel() {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Scale</th>
-                        <th>Material</th>
-                        <th>Figure Type</th>
-                        <th>Price</th>
+                        <th {...figureCostSort.thProps('scale')}>Scale{figureCostSort.indicator('scale')}</th>
+                        <th {...figureCostSort.thProps('material')}>Material{figureCostSort.indicator('material')}</th>
+                        <th {...figureCostSort.thProps('figureType')}>Figure Type{figureCostSort.indicator('figureType')}</th>
+                        <th {...figureCostSort.thProps('price')}>Price{figureCostSort.indicator('price')}</th>
                         <th style={{ width: 40 }}></th>
                       </tr>
                     </thead>

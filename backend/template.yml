@@ -380,6 +380,22 @@ Resources:
             Method: PUT
             Auth:
               Authorizer: LambdaAuthorizer
+        GetFlockingCosts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HobbyDBApi
+            Path: /costs/flocking
+            Method: GET
+            Auth:
+              Authorizer: LambdaAuthorizer
+        PutFlockingCost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HobbyDBApi
+            Path: /costs/flocking
+            Method: PUT
+            Auth:
+              Authorizer: LambdaAuthorizer
         GetExchangeRates:
           Type: HttpApi
           Properties:

@@ -290,6 +290,30 @@ async function seedBasingRates() {
   console.log(`   ✓ ${items.length} basing rates written`);
 }
 
+// ─── Flocking rates (sample) ──────────────────────────────────────────────────
+
+async function seedFlockingRates() {
+  console.log('\n🌿 Seeding flocking rates...');
+
+  const rates = [
+    { sizeId: 'base-40x15', costAUD: 0 },
+    { sizeId: 'base-40x20', costAUD: 0 },
+    { sizeId: 'base-40x30', costAUD: 0 },
+    { sizeId: 'base-60x30', costAUD: 0 },
+    { sizeId: 'base-60x60', costAUD: 0 },
+  ];
+
+  const items = rates.map(r => ({
+    PK: 'FLOCKCOST',
+    SK: `SIZE#${r.sizeId}`,
+    ...r,
+    updatedAt: now(),
+  }));
+
+  await batchPut(items);
+  console.log(`   ✓ ${items.length} flocking rates written`);
+}
+
 // ─── Collections ─────────────────────────────────────────────────────────────
 
 async function seedCollections() {
@@ -329,6 +353,7 @@ async function main() {
     await seedExchangeRates();
     await seedPaintingRates();
     await seedBasingRates();
+    await seedFlockingRates();
     await seedCollections();
 
     console.log('\n✅ Seed complete!\n');

@@ -4,9 +4,9 @@ import { ddb, TABLE_NAME, ok, badRequest, serverError } from './_shared.mjs';
 // Report types:
 //   figures-by-scale    - count of miniatures grouped by scale
 //   figures-by-period   - count of miniatures grouped by period
-//   collection-value    - estimated USD value per collection (painting + basing cost rollup)
+//   collection-value    - estimated USD value per collection (painting + base + flocking cost rollup)
 //   inventory-summary   - total counts by category
-//   value-by-army       - figure price + paint + basing cost per army (AUD)
+//   value-by-army       - figure price + paint + base + flocking cost per army (AUD)
 //   recent-armies       - most recently added/edited armies, newest first
 
 export const handler = async (event) => {
@@ -49,6 +49,15 @@ async function scanAllCosts(prefix) {
     TableName: TABLE_NAME,
     FilterExpression: 'begins_with(PK, :prefix)',
     ExpressionAttributeValues: { ':prefix': prefix },
+  }));
+  return result.Items || [];
+}
+
+async function scanFlockingCosts() {
+  const result = await ddb.send(new QueryCommand({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk',
+    ExpressionAttributeValues: { ':pk': 'FLOCKCOST' },
   }));
   return result.Items || [];
 }
@@ -101,11 +110,12 @@ async function figuresByPeriod() {
 }
 
 async function collectionValue() {
-  const [items, figureCosts, paintCosts, basingCosts, exchangeRatesData, collectionsData] = await Promise.all([
+  const [items, figureCosts, paintCosts, basingCosts, flockingCostsData, exchangeRatesData, collectionsData] = await Promise.all([
     scanAllItems(),
     scanAllCosts('FIGURECOST#'),
     scanAllCosts('PAINTCOST#'),
     scanAllCosts('BASECOST#'),
+    scanFlockingCosts(),
     scanExchangeRates(),
     scanAllCollections(),
   ]);
@@ -121,9 +131,13 @@ async function collectionValue() {
   for (const pc of paintCosts) {
     paintMap[`${pc.scaleId}|${pc.figureTypeId}|${pc.qualityId}`] = pc;
   }
-  const basingMap = {};
+  const baseMap = {};
   for (const bc of basingCosts) {
-    basingMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+    baseMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+  }
+  const flockingMap = {};
+  for (const fc of flockingCostsData) {
+    flockingMap[fc.sizeId] = fc.costAUD;
   }
 
   const collectionNameMap = {};
@@ -150,8 +164,12 @@ async function collectionValue() {
         if (pc) collections[colId].totalValueAUD += pc.costUSD * (rateMap['USD'] || 1) * totalFigs;
       }
       if (item.baseMaterialId && item.baseSizeId) {
-        const basingRate = basingMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0;
-        collections[colId].totalValueAUD += basingRate * nb;
+        const baseRate = baseMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0;
+        collections[colId].totalValueAUD += baseRate * nb;
+      }
+      if (item.baseSizeId) {
+        const flockRate = flockingMap[item.baseSizeId] || 0;
+        collections[colId].totalValueAUD += flockRate * nb;
       }
     } else if (item.purchasePriceAmt) {
       const currency = item.purchasePriceCurrency || 'AUD';
@@ -220,11 +238,12 @@ async function scanFigureTypes() {
 }
 
 async function valueByArmy() {
-  const [items, figureCostsData, paintCostsData, basingCostsData, exchangeRatesData, groupsData, collectionsData, figureTypesData] = await Promise.all([
+  const [items, figureCostsData, paintCostsData, basingCostsData, flockingCostsData, exchangeRatesData, groupsData, collectionsData, figureTypesData] = await Promise.all([
     scanAllItems(),
     scanAllCosts('FIGURECOST#'),
     scanAllCosts('PAINTCOST#'),
     scanAllCosts('BASECOST#'),
+    scanFlockingCosts(),
     scanExchangeRates(),
     scanAllGroups(),
     scanAllCollections(),
@@ -244,9 +263,13 @@ async function valueByArmy() {
   for (const pc of paintCostsData) {
     paintMap[`${pc.scaleId}|${pc.figureTypeId}|${pc.qualityId}`] = pc;
   }
-  const basingMap = {};
+  const baseMap = {};
   for (const bc of basingCostsData) {
-    basingMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+    baseMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+  }
+  const flockingMap = {};
+  for (const fc of flockingCostsData) {
+    flockingMap[fc.sizeId] = fc.costAUD;
   }
   const rateMap = { AUD: 1.0 };
   for (const er of exchangeRatesData) {
@@ -272,7 +295,7 @@ async function valueByArmy() {
     const miniatures = (itemsByGroup[group.id] || []).filter(i => i.category === 'MINIATURE');
     const postageInboundAUD = group.postageInboundAmt ? group.postageInboundAmt * (rateMap[group.postageInboundCurrency || 'AUD'] || 1) : 0;
     const postageReturnAUD = group.postageReturnAmt ? group.postageReturnAmt * (rateMap[group.postageReturnCurrency || 'AUD'] || 1) : 0;
-    let totalFigureCostAUD = 0, totalPaintCostAUD = 0, totalBasingCostAUD = 0;
+    let totalFigureCostAUD = 0, totalPaintCostAUD = 0, totalBaseCostAUD = 0, totalFlockingCostAUD = 0;
 
     const itemRows = miniatures.map(item => {
       const nb = item.numberBases || 0;
@@ -287,27 +310,30 @@ async function valueByArmy() {
         const pc = paintMap[`${item.scaleId}|${fig.figureTypeId}|${item.paintQualityId}`];
         if (pc) paintCostAUD += pc.costUSD * (rateMap['USD'] || 1) * totalFigs;
       }
-      const basingCostAUD = (item.baseMaterialId && item.baseSizeId)
-        ? (basingMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0) * nb : 0;
+      const baseCostAUD = (item.baseMaterialId && item.baseSizeId)
+        ? (baseMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0) * nb : 0;
+      const flockingCostAUD = item.baseSizeId
+        ? (flockingMap[item.baseSizeId] || 0) * nb : 0;
       totalFigureCostAUD += figureCostAUD;
       totalPaintCostAUD += paintCostAUD;
-      totalBasingCostAUD += basingCostAUD;
+      totalBaseCostAUD += baseCostAUD;
+      totalFlockingCostAUD += flockingCostAUD;
       const figureTypeName = figs.map(f => `${f.quantity} × ${figureTypeAbbrevMap[f.figureTypeId] || f.figureTypeName || f.figureTypeId}`).join(' & ');
       const totalFigures = figs.reduce((s, f) => s + (f.quantity || 0), 0) * nb;
       return {
         name: item.name, totalFigures, numberBases: nb,
         scaleName: item.scaleName || '', figureTypeName,
         manufacturerName: item.manufacturerName || '',
-        figureCostAUD, paintCostAUD, basingCostAUD,
-        totalAUD: figureCostAUD + paintCostAUD + basingCostAUD,
+        figureCostAUD, paintCostAUD, baseCostAUD, flockingCostAUD,
+        totalAUD: figureCostAUD + paintCostAUD + baseCostAUD + flockingCostAUD,
       };
     });
 
     armies.push({
       groupId: group.id, groupName: group.name, collectionName: collection.name,
-      totalFigureCostAUD, totalPaintCostAUD, totalBasingCostAUD,
+      totalFigureCostAUD, totalPaintCostAUD, totalBaseCostAUD, totalFlockingCostAUD,
       postageInboundAUD, postageReturnAUD,
-      totalAUD: totalFigureCostAUD + totalPaintCostAUD + totalBasingCostAUD + postageInboundAUD + postageReturnAUD,
+      totalAUD: totalFigureCostAUD + totalPaintCostAUD + totalBaseCostAUD + totalFlockingCostAUD + postageInboundAUD + postageReturnAUD,
       items: itemRows,
     });
   }

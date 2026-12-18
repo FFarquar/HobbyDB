@@ -138,6 +138,13 @@
     { "materialId": "mat-mdf",     "sizeId": "base-40x30",  "costAUD": 0.12 },
     { "materialId": "mat-mdf",     "sizeId": "base-60x30",  "costAUD": 0.15 }
   ],
+  "flockingCosts": [
+    { "sizeId": "base-40x20",   "costAUD": 0 },
+    { "sizeId": "base-40x30",   "costAUD": 0 },
+    { "sizeId": "base-60x30",   "costAUD": 0 },
+    { "sizeId": "base-60x60",   "costAUD": 0 },
+    { "sizeId": "base-25mm-rd", "costAUD": 0 }
+  ],
   "figureCosts": [
     { "manufacturerId": "mfr-baccus", "scaleId": "scale-6mm",  "figureTypeId": "ft-infantry", "cost": 0.06, "currency": "AUD" },
     { "manufacturerId": "mfr-ab",     "scaleId": "scale-15mm", "figureTypeId": "ft-infantry", "cost": 0.33, "currency": "AUD" },

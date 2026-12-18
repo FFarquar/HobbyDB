@@ -2,7 +2,8 @@ import { QueryCommand, PutCommand, DeleteCommand, ScanCommand } from '@aws-sdk/l
 import { ddb, TABLE_NAME, ok, noContent, badRequest, serverError, now, requireAdmin } from './_shared.mjs';
 
 // Paint cost matrix:    PK: PAINTCOST#<scaleId>#<figureTypeId>                    SK: QUALITY#<qualityId>
-// Basing cost matrix:   PK: BASECOST#<materialId>                                 SK: SIZE#<sizeId>
+// Base material cost matrix: PK: BASECOST#<materialId>                            SK: SIZE#<sizeId>
+// Flocking cost matrix: PK: FLOCKCOST                                             SK: SIZE#<sizeId>
 // Exchange rates:       PK: EXCHANGERATE                                           SK: CURRENCY#<code>
 // Figure cost matrix:   PK: FIGURECOST#<manufacturerId>#<scaleId>#<materialId>    SK: FIGURETYPE#<figureTypeId>
 
@@ -21,6 +22,9 @@ export const handler = async (event) => {
     }
     if (path.includes('/costs/basing')) {
       return method === 'GET' ? await getBasingCosts() : await upsertBasingCost(event);
+    }
+    if (path.includes('/costs/flocking')) {
+      return method === 'GET' ? await getFlockingCosts() : await upsertFlockingCost(event);
     }
     if (path.includes('/costs/exchange')) {
       if (method === 'GET') return await getExchangeRates();
@@ -203,6 +207,36 @@ async function upsertBasingCost(event) {
     PK: `BASECOST#${materialId}`,
     SK: `SIZE#${sizeId}`,
     materialId,
+    sizeId,
+    costAUD: Number(costAUD),
+    updatedAt: now(),
+  };
+
+  await ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
+  return ok(item);
+}
+
+async function getFlockingCosts() {
+  const result = await ddb.send(new QueryCommand({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk',
+    ExpressionAttributeValues: { ':pk': 'FLOCKCOST' },
+  }));
+  return ok(result.Items || []);
+}
+
+async function upsertFlockingCost(event) {
+  if (!requireAdmin(event)) return { statusCode: 403, headers: {}, body: JSON.stringify({ message: 'Admin only' }) };
+
+  const body = JSON.parse(event.body || '{}');
+  const { sizeId, costAUD } = body;
+  if (!sizeId || costAUD == null) {
+    return badRequest('sizeId and costAUD are required');
+  }
+
+  const item = {
+    PK: 'FLOCKCOST',
+    SK: `SIZE#${sizeId}`,
     sizeId,
     costAUD: Number(costAUD),
     updatedAt: now(),

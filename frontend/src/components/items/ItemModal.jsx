@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getLookups, createLookup, updateLookup, getScaleFigureTypes, addScaleFigureType, getPaintCosts, upsertPaintCost, getBasingCosts, upsertBasingCost, getFigureCosts, upsertFigureCost, getExchangeRates } from '../../api/client.js';
+import { getLookups, createLookup, updateLookup, getScaleFigureTypes, addScaleFigureType, getPaintCosts, upsertPaintCost, getBasingCosts, upsertBasingCost, getFlockingCosts, getFigureCosts, upsertFigureCost, getExchangeRates } from '../../api/client.js';
 import { PAINT_QUALITY_LABELS } from '../../config.js';
 
 // Maps each lookup type to the form fields it populates
@@ -24,6 +24,7 @@ export default function ItemModal({ initial, template, collectionCategory, onSav
   const [scaleFigureTypes, setScaleFigureTypes] = useState([]);
   const [paintCosts, setPaintCosts] = useState([]);
   const [basingCosts, setBasingCosts] = useState([]);
+  const [flockingCosts, setFlockingCosts] = useState([]);
   const [figureCosts, setFigureCosts] = useState([]);
   const [exchangeRates, setExchangeRates] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -38,11 +39,12 @@ export default function ItemModal({ initial, template, collectionCategory, onSav
     const types = category === 'MINIATURE'
       ? ['SCALE', 'MANUFACTURER', 'FIGUREMATERIAL', 'FIGURETYPE', 'NATIONALITY', 'BASESIZE', 'BASEMATERIAL', 'PAINTQUALITY']
       : ['SCALE'];
-    const [results, sft, costs, baseCosts, figCosts, rates] = await Promise.all([
+    const [results, sft, costs, baseCosts, flockCosts, figCosts, rates] = await Promise.all([
       Promise.all(types.map(t => getLookups(t).catch(() => []))),
       category === 'MINIATURE' ? getScaleFigureTypes().catch(() => []) : Promise.resolve([]),
       category === 'MINIATURE' ? getPaintCosts().catch(() => []) : Promise.resolve([]),
       category === 'MINIATURE' ? getBasingCosts().catch(() => []) : Promise.resolve([]),
+      category === 'MINIATURE' ? getFlockingCosts().catch(() => []) : Promise.resolve([]),
       category === 'MINIATURE' ? getFigureCosts().catch(() => []) : Promise.resolve([]),
       category === 'MINIATURE' ? getExchangeRates().catch(() => []) : Promise.resolve([]),
     ]);
@@ -52,6 +54,7 @@ export default function ItemModal({ initial, template, collectionCategory, onSav
     setScaleFigureTypes(sft);
     setPaintCosts(costs);
     setBasingCosts(baseCosts);
+    setFlockingCosts(flockCosts);
     setFigureCosts(figCosts);
     setExchangeRates(rates);
     setLoading(false);
@@ -202,8 +205,13 @@ export default function ItemModal({ initial, template, collectionCategory, onSav
     : null;
   const basingValueAUD = selectedBasingCost ? selectedBasingCost.costAUD * (form.numberBases || 0) : null;
 
-  const calculatedValueAUD = (figureValueAUD !== null || paintValueAUD !== null || basingValueAUD !== null)
-    ? (figureValueAUD || 0) + (paintValueAUD || 0) + (basingValueAUD || 0) : null;
+  const selectedFlockingCost = category === 'MINIATURE' && form.baseSizeId
+    ? flockingCosts.find(c => c.sizeId === form.baseSizeId)
+    : null;
+  const flockingValueAUD = selectedFlockingCost ? selectedFlockingCost.costAUD * (form.numberBases || 0) : null;
+
+  const calculatedValueAUD = (figureValueAUD !== null || paintValueAUD !== null || basingValueAUD !== null || flockingValueAUD !== null)
+    ? (figureValueAUD || 0) + (paintValueAUD || 0) + (basingValueAUD || 0) + (flockingValueAUD || 0) : null;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -278,9 +286,16 @@ export default function ItemModal({ initial, template, collectionCategory, onSav
                 )}
                 {basingValueAUD !== null && (
                   <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                    Basing: {form.numberBases || 0} bases × AUD ${selectedBasingCost?.costAUD}
+                    Base: {form.numberBases || 0} bases × AUD ${selectedBasingCost?.costAUD}
                     {' = '}
                     <strong>AUD ${basingValueAUD.toFixed(2)}</strong>
+                  </div>
+                )}
+                {flockingValueAUD !== null && (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                    Flocking: {form.numberBases || 0} bases × AUD ${selectedFlockingCost?.costAUD}
+                    {' = '}
+                    <strong>AUD ${flockingValueAUD.toFixed(2)}</strong>
                   </div>
                 )}
                 <div style={{ marginTop: 6, fontWeight: 600, fontSize: 14 }}>
@@ -695,7 +710,7 @@ function MiniatureFields({ form, set, lookups, scaleFigureTypes, paintCosts, bas
       {missingBasingCost && (
         <div style={{ marginBottom: 12 }}>
           <span style={{ fontSize: 12, color: 'var(--danger)' }}>
-            No basing cost set for <strong>{form.baseSizeName}</strong> / <strong>{form.baseMaterialName}</strong>.
+            No base cost set for <strong>{form.baseSizeName}</strong> / <strong>{form.baseMaterialName}</strong>.
           </span>
           <InlineCostSetter label="Cost per base (AUD)" onSet={onSetBasingCost} />
         </div>

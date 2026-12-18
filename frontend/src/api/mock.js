@@ -130,6 +130,16 @@ export async function mockRequest(method, path, body) {
       return body;
     }
   }
+  if (path === '/costs/flocking') {
+    if (!store.flockingCosts) store.flockingCosts = [];
+    if (method === 'GET') return store.flockingCosts;
+    if (method === 'PUT') {
+      const idx = store.flockingCosts.findIndex(c => c.sizeId === body.sizeId);
+      const item = { ...body, updatedAt: new Date().toISOString() };
+      if (idx === -1) store.flockingCosts.push(item); else store.flockingCosts[idx] = item;
+      return item;
+    }
+  }
   if (path === '/costs/exchange') {
     if (method === 'GET') return store.exchangeRates;
     if (method === 'PUT') {
@@ -292,9 +302,13 @@ export async function mockRequest(method, path, body) {
       for (const pc of (store.paintCosts || [])) {
         paintMap[`${pc.scaleId}|${pc.figureTypeId}|${pc.qualityId}`] = pc;
       }
-      const basingMap = {};
+      const baseMap = {};
       for (const bc of (store.basingCosts || [])) {
-        basingMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+        baseMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+      }
+      const flockingMap = {};
+      for (const fc of (store.flockingCosts || [])) {
+        flockingMap[fc.sizeId] = fc.costAUD;
       }
       const collectionMap = {};
       for (const c of (store.collections || [])) collectionMap[c.id] = c;
@@ -310,7 +324,7 @@ export async function mockRequest(method, path, body) {
         const miniatures = store.items.filter(i => i.groupId === group.id && i.category === 'MINIATURE');
         const postageInboundAUD = group.postageInboundAmt ? group.postageInboundAmt * (rateMap[group.postageInboundCurrency || 'AUD'] || 1) : 0;
         const postageReturnAUD = group.postageReturnAmt ? group.postageReturnAmt * (rateMap[group.postageReturnCurrency || 'AUD'] || 1) : 0;
-        let totalFigureCostAUD = 0, totalPaintCostAUD = 0, totalBasingCostAUD = 0;
+        let totalFigureCostAUD = 0, totalPaintCostAUD = 0, totalBaseCostAUD = 0, totalFlockingCostAUD = 0;
         const items = miniatures.map(item => {
           const nb = item.numberBases || 0;
           const figs = item.figures?.length
@@ -324,26 +338,29 @@ export async function mockRequest(method, path, body) {
             const pc = paintMap[`${item.scaleId}|${fig.figureTypeId}|${item.paintQualityId}`];
             if (pc) paintCostAUD += pc.costUSD * (rateMap['USD'] || 1) * totalFigs;
           }
-          const basingCostAUD = (item.baseMaterialId && item.baseSizeId)
-            ? (basingMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0) * nb : 0;
+          const baseCostAUD = (item.baseMaterialId && item.baseSizeId)
+            ? (baseMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0) * nb : 0;
+          const flockingCostAUD = item.baseSizeId
+            ? (flockingMap[item.baseSizeId] || 0) * nb : 0;
           totalFigureCostAUD += figureCostAUD;
           totalPaintCostAUD += paintCostAUD;
-          totalBasingCostAUD += basingCostAUD;
+          totalBaseCostAUD += baseCostAUD;
+          totalFlockingCostAUD += flockingCostAUD;
           const figureTypeName = figs.map(f => `${f.quantity} × ${figureTypeAbbrevMap[f.figureTypeId] || f.figureTypeName || f.figureTypeId}`).join(' & ');
           const totalFigures = figs.reduce((s, f) => s + (f.quantity || 0), 0) * nb;
           return {
             name: item.name, totalFigures, numberBases: nb,
             scaleName: item.scaleName || '', figureTypeName,
             manufacturerName: item.manufacturerName || '',
-            figureCostAUD, paintCostAUD, basingCostAUD,
-            totalAUD: figureCostAUD + paintCostAUD + basingCostAUD,
+            figureCostAUD, paintCostAUD, baseCostAUD, flockingCostAUD,
+            totalAUD: figureCostAUD + paintCostAUD + baseCostAUD + flockingCostAUD,
           };
         });
         armies.push({
           groupId: group.id, groupName: group.name, collectionName: collection.name,
-          totalFigureCostAUD, totalPaintCostAUD, totalBasingCostAUD,
+          totalFigureCostAUD, totalPaintCostAUD, totalBaseCostAUD, totalFlockingCostAUD,
           postageInboundAUD, postageReturnAUD,
-          totalAUD: totalFigureCostAUD + totalPaintCostAUD + totalBasingCostAUD + postageInboundAUD + postageReturnAUD,
+          totalAUD: totalFigureCostAUD + totalPaintCostAUD + totalBaseCostAUD + totalFlockingCostAUD + postageInboundAUD + postageReturnAUD,
           items,
         });
       }
@@ -379,9 +396,13 @@ export async function mockRequest(method, path, body) {
       for (const pc of (store.paintCosts || [])) {
         paintMap[`${pc.scaleId}|${pc.figureTypeId}|${pc.qualityId}`] = pc;
       }
-      const basingMap = {};
+      const baseMap = {};
       for (const bc of (store.basingCosts || [])) {
-        basingMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+        baseMap[`${bc.materialId}|${bc.sizeId}`] = bc.costAUD;
+      }
+      const flockingMap = {};
+      for (const fc of (store.flockingCosts || [])) {
+        flockingMap[fc.sizeId] = fc.costAUD;
       }
       const collectionNameMap = {};
       for (const c of (store.collections || [])) collectionNameMap[c.id] = c.name || c.id;
@@ -400,8 +421,12 @@ export async function mockRequest(method, path, body) {
           const pc = paintMap[`${item.scaleId}|${item.figureTypeId}|${item.paintQualityId}`];
           if (pc) collections[colId].totalValueAUD += pc.costUSD * (rateMap['USD'] || 1) * totalFigs;
           if (item.baseMaterialId && item.baseSizeId) {
-            const basingRate = basingMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0;
-            collections[colId].totalValueAUD += basingRate * nb;
+            const baseRate = baseMap[`${item.baseMaterialId}|${item.baseSizeId}`] || 0;
+            collections[colId].totalValueAUD += baseRate * nb;
+          }
+          if (item.baseSizeId) {
+            const flockRate = flockingMap[item.baseSizeId] || 0;
+            collections[colId].totalValueAUD += flockRate * nb;
           }
         } else if (item.purchasePriceAmt) {
           const currency = item.purchasePriceCurrency || 'AUD';

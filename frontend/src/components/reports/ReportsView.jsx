@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { getReport } from '../../api/client.js';
 import { useToast } from '../Toast.jsx';
+import { useSort } from '../../utils/useSort.js';
 
 const REPORTS = [
   { key: 'inventory-summary',  label: '📋 Inventory Summary',     desc: 'Total counts by hobby category' },
   { key: 'figures-by-scale',   label: '📐 Figures by Scale',       desc: 'How many miniatures per scale' },
   { key: 'figures-by-period',  label: '🗓 Figures by Period',       desc: 'How many miniatures per historical period' },
-  { key: 'collection-value',   label: '💵 Collection Value',        desc: 'Estimated AUD value by collection (painting + basing)' },
-  { key: 'value-by-army',     label: '🪖 Value by Army',           desc: 'Figure price, paint and basing cost per army (AUD)' },
+  { key: 'collection-value',   label: '💵 Collection Value',        desc: 'Estimated AUD value by collection (painting + base + flocking)' },
+  { key: 'value-by-army',     label: '🪖 Value by Army',           desc: 'Figure price, paint, base and flocking cost per army (AUD)' },
   { key: 'all-army-values',  label: '📊 All Army Values',         desc: 'The Value by Army summary for every army in the collection' },
 ];
 
@@ -73,71 +74,15 @@ export default function ReportsView() {
 
 function ReportResult({ data }) {
   if (data.reportType === 'inventory-summary') {
-    return (
-      <>
-        <div className="stats-row" style={{ marginBottom: 16 }}>
-          <div className="stat-card"><div className="stat-value">{data.totalItems}</div><div className="stat-label">Item Lines</div></div>
-          <div className="stat-card"><div className="stat-value">{data.totalQuantity}</div><div className="stat-label">Total Qty</div></div>
-        </div>
-        <table className="data-table">
-          <thead><tr><th>Category</th><th>Item Lines</th><th>Total Qty</th></tr></thead>
-          <tbody>
-            {(data.categories || []).map(c => (
-              <tr key={c.category}>
-                <td>{c.category}</td>
-                <td>{c.itemCount}</td>
-                <td>{c.totalQuantity}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </>
-    );
+    return <InventorySummaryResult data={data} />;
   }
 
   if (data.reportType === 'figures-by-scale' || data.reportType === 'figures-by-period') {
-    const rowKey = data.reportType === 'figures-by-scale' ? 'scale' : 'period';
-    return (
-      <>
-        <div className="stats-row" style={{ marginBottom: 16 }}>
-          <div className="stat-card"><div className="stat-value">{data.totalFigures}</div><div className="stat-label">Total Figures</div></div>
-        </div>
-        <table className="data-table">
-          <thead><tr><th style={{ textTransform: 'capitalize' }}>{rowKey}</th><th>Count</th></tr></thead>
-          <tbody>
-            {(data.rows || []).map((r, i) => (
-              <tr key={i}><td>{r[rowKey]}</td><td>{r.count}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </>
-    );
+    return <FiguresByResult data={data} />;
   }
 
   if (data.reportType === 'collection-value') {
-    const total = (data.collections || []).reduce((s, c) => s + (c.totalValueAUD || 0), 0);
-    return (
-      <>
-        <div className="stats-row" style={{ marginBottom: 16 }}>
-          <div className="stat-card"><div className="stat-value">${total.toFixed(0)}</div><div className="stat-label">Total AUD Value</div></div>
-        </div>
-        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-          Based on commercial painting rates + basing costs. Requires paint quality and basing to be set on items and cost rates to be configured.
-        </p>
-        <table className="data-table">
-          <thead><tr><th>Collection</th><th>Items</th><th>Est. Value (AUD)</th></tr></thead>
-          <tbody>
-            {(data.collections || []).map(c => (
-              <tr key={c.collectionId}>
-                <td>{c.collectionName || c.collectionId}</td>
-                <td>{c.items}</td>
-                <td>${(c.totalValueAUD || 0).toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </>
-    );
+    return <CollectionValueResult data={data} />;
   }
 
   if (data.reportType === 'value-by-army') {
@@ -149,6 +94,97 @@ function ReportResult({ data }) {
   }
 
   return <pre style={{ fontSize: 12, color: 'var(--text-muted)' }}>{JSON.stringify(data, null, 2)}</pre>;
+}
+
+function InventorySummaryResult({ data }) {
+  const sort = useSort(data.categories || [], null);
+  const rows = sort.sortRows((c, key) => c[key]);
+  return (
+    <>
+      <div className="stats-row" style={{ marginBottom: 16 }}>
+        <div className="stat-card"><div className="stat-value">{data.totalItems}</div><div className="stat-label">Item Lines</div></div>
+        <div className="stat-card"><div className="stat-value">{data.totalQuantity}</div><div className="stat-label">Total Qty</div></div>
+      </div>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th {...sort.thProps('category')}>Category{sort.indicator('category')}</th>
+            <th {...sort.thProps('itemCount')}>Item Lines{sort.indicator('itemCount')}</th>
+            <th {...sort.thProps('totalQuantity')}>Total Qty{sort.indicator('totalQuantity')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(c => (
+            <tr key={c.category}>
+              <td>{c.category}</td>
+              <td>{c.itemCount}</td>
+              <td>{c.totalQuantity}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function FiguresByResult({ data }) {
+  const rowKey = data.reportType === 'figures-by-scale' ? 'scale' : 'period';
+  const sort = useSort(data.rows || [], null);
+  const rows = sort.sortRows((r, key) => r[key]);
+  return (
+    <>
+      <div className="stats-row" style={{ marginBottom: 16 }}>
+        <div className="stat-card"><div className="stat-value">{data.totalFigures}</div><div className="stat-label">Total Figures</div></div>
+      </div>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th style={{ textTransform: 'capitalize' }} {...sort.thProps(rowKey)}>{rowKey}{sort.indicator(rowKey)}</th>
+            <th {...sort.thProps('count')}>Count{sort.indicator('count')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}><td>{r[rowKey]}</td><td>{r.count}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function CollectionValueResult({ data }) {
+  const total = (data.collections || []).reduce((s, c) => s + (c.totalValueAUD || 0), 0);
+  const sort = useSort(data.collections || [], null);
+  const rows = sort.sortRows((c, key) => key === 'collectionName' ? (c.collectionName || c.collectionId) : c[key]);
+  return (
+    <>
+      <div className="stats-row" style={{ marginBottom: 16 }}>
+        <div className="stat-card"><div className="stat-value">${total.toFixed(0)}</div><div className="stat-label">Total AUD Value</div></div>
+      </div>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+        Based on commercial painting rates + base and flocking costs. Requires paint quality and basing to be set on items and cost rates to be configured.
+      </p>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th {...sort.thProps('collectionName')}>Collection{sort.indicator('collectionName')}</th>
+            <th {...sort.thProps('items')}>Items{sort.indicator('items')}</th>
+            <th {...sort.thProps('totalValueAUD')}>Est. Value (AUD){sort.indicator('totalValueAUD')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(c => (
+            <tr key={c.collectionId}>
+              <td>{c.collectionName || c.collectionId}</td>
+              <td>{c.items}</td>
+              <td>${(c.totalValueAUD || 0).toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
 }
 
 function ValueByArmyResult({ data }) {
@@ -188,8 +224,12 @@ function ValueByArmyResult({ data }) {
               <div className="stat-label">Paint Cost (AUD)</div>
             </div>
             <div className="stat-card">
-              <div className="stat-value">${army.totalBasingCostAUD.toFixed(0)}</div>
-              <div className="stat-label">Basing Cost (AUD)</div>
+              <div className="stat-value">${army.totalBaseCostAUD.toFixed(0)}</div>
+              <div className="stat-label">Base Cost (AUD)</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">${army.totalFlockingCostAUD.toFixed(0)}</div>
+              <div className="stat-label">Flocking Cost (AUD)</div>
             </div>
             <div className="stat-card">
               <div className="stat-value">${(army.postageInboundAUD || 0).toFixed(0)}</div>
@@ -208,38 +248,48 @@ function ValueByArmyResult({ data }) {
           {army.items.length === 0 ? (
             <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No miniature items in this army.</p>
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Total Figs</th>
-                  <th>Bases</th>
-                  <th>Composition</th>
-                  <th>Figure Cost (AUD)</th>
-                  <th>Paint Cost (AUD)</th>
-                  <th>Basing Cost (AUD)</th>
-                  <th>Total (AUD)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {army.items.map((item, i) => (
-                  <tr key={i}>
-                    <td>{item.name}</td>
-                    <td>{item.totalFigures}</td>
-                    <td>{item.numberBases}</td>
-                    <td>{item.figureTypeName}</td>
-                    <td>${item.figureCostAUD.toFixed(2)}</td>
-                    <td>${item.paintCostAUD.toFixed(2)}</td>
-                    <td>${item.basingCostAUD.toFixed(2)}</td>
-                    <td>${item.totalAUD.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ArmyItemsTable items={army.items} />
           )}
         </>
       )}
     </>
+  );
+}
+
+function ArmyItemsTable({ items }) {
+  const sort = useSort(items, null);
+  const rows = sort.sortRows((item, key) => item[key]);
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th {...sort.thProps('name')}>Item{sort.indicator('name')}</th>
+          <th {...sort.thProps('totalFigures')}>Total Figs{sort.indicator('totalFigures')}</th>
+          <th {...sort.thProps('numberBases')}>Bases{sort.indicator('numberBases')}</th>
+          <th {...sort.thProps('figureTypeName')}>Composition{sort.indicator('figureTypeName')}</th>
+          <th {...sort.thProps('figureCostAUD')}>Figure Cost (AUD){sort.indicator('figureCostAUD')}</th>
+          <th {...sort.thProps('paintCostAUD')}>Paint Cost (AUD){sort.indicator('paintCostAUD')}</th>
+          <th {...sort.thProps('baseCostAUD')}>Base Cost (AUD){sort.indicator('baseCostAUD')}</th>
+          <th {...sort.thProps('flockingCostAUD')}>Flocking Cost (AUD){sort.indicator('flockingCostAUD')}</th>
+          <th {...sort.thProps('totalAUD')}>Total (AUD){sort.indicator('totalAUD')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((item, i) => (
+          <tr key={i}>
+            <td>{item.name}</td>
+            <td>{item.totalFigures}</td>
+            <td>{item.numberBases}</td>
+            <td>{item.figureTypeName}</td>
+            <td>${item.figureCostAUD.toFixed(2)}</td>
+            <td>${item.paintCostAUD.toFixed(2)}</td>
+            <td>${item.baseCostAUD.toFixed(2)}</td>
+            <td>${item.flockingCostAUD.toFixed(2)}</td>
+            <td>${item.totalAUD.toFixed(2)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -253,11 +303,12 @@ function AllArmyValuesResult({ data }) {
   const totals = armies.reduce((acc, a) => ({
     figure: acc.figure + a.totalFigureCostAUD,
     paint: acc.paint + a.totalPaintCostAUD,
-    basing: acc.basing + a.totalBasingCostAUD,
+    base: acc.base + a.totalBaseCostAUD,
+    flocking: acc.flocking + a.totalFlockingCostAUD,
     postageIn: acc.postageIn + (a.postageInboundAUD || 0),
     postageReturn: acc.postageReturn + (a.postageReturnAUD || 0),
     total: acc.total + a.totalAUD,
-  }), { figure: 0, paint: 0, basing: 0, postageIn: 0, postageReturn: 0, total: 0 });
+  }), { figure: 0, paint: 0, base: 0, flocking: 0, postageIn: 0, postageReturn: 0, total: 0 });
 
   return (
     <>
@@ -271,8 +322,12 @@ function AllArmyValuesResult({ data }) {
           <div className="stat-label">Paint Cost (AUD)</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">${totals.basing.toFixed(0)}</div>
-          <div className="stat-label">Basing Cost (AUD)</div>
+          <div className="stat-value">${totals.base.toFixed(0)}</div>
+          <div className="stat-label">Base Cost (AUD)</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">${totals.flocking.toFixed(0)}</div>
+          <div className="stat-label">Flocking Cost (AUD)</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">${totals.postageIn.toFixed(0)}</div>
@@ -288,34 +343,44 @@ function AllArmyValuesResult({ data }) {
         </div>
       </div>
 
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Army</th>
-            <th>Collection</th>
-            <th>Figure Cost (AUD)</th>
-            <th>Paint Cost (AUD)</th>
-            <th>Basing Cost (AUD)</th>
-            <th>Postage from Fig Seller (AUD)</th>
-            <th>Return Postage to Painters (AUD)</th>
-            <th>Total (AUD)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {armies.map(a => (
-            <tr key={a.groupId}>
-              <td>{a.groupName}</td>
-              <td>{a.collectionName}</td>
-              <td>${a.totalFigureCostAUD.toFixed(2)}</td>
-              <td>${a.totalPaintCostAUD.toFixed(2)}</td>
-              <td>${a.totalBasingCostAUD.toFixed(2)}</td>
-              <td>${(a.postageInboundAUD || 0).toFixed(2)}</td>
-              <td>${(a.postageReturnAUD || 0).toFixed(2)}</td>
-              <td>${a.totalAUD.toFixed(2)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <AllArmyValuesTable armies={armies} />
     </>
+  );
+}
+
+function AllArmyValuesTable({ armies }) {
+  const sort = useSort(armies, null);
+  const rows = sort.sortRows((a, key) => a[key]);
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th {...sort.thProps('groupName')}>Army{sort.indicator('groupName')}</th>
+          <th {...sort.thProps('collectionName')}>Collection{sort.indicator('collectionName')}</th>
+          <th {...sort.thProps('totalFigureCostAUD')}>Figure Cost (AUD){sort.indicator('totalFigureCostAUD')}</th>
+          <th {...sort.thProps('totalPaintCostAUD')}>Paint Cost (AUD){sort.indicator('totalPaintCostAUD')}</th>
+          <th {...sort.thProps('totalBaseCostAUD')}>Base Cost (AUD){sort.indicator('totalBaseCostAUD')}</th>
+          <th {...sort.thProps('totalFlockingCostAUD')}>Flocking Cost (AUD){sort.indicator('totalFlockingCostAUD')}</th>
+          <th {...sort.thProps('postageInboundAUD')}>Postage from Fig Seller (AUD){sort.indicator('postageInboundAUD')}</th>
+          <th {...sort.thProps('postageReturnAUD')}>Return Postage to Painters (AUD){sort.indicator('postageReturnAUD')}</th>
+          <th {...sort.thProps('totalAUD')}>Total (AUD){sort.indicator('totalAUD')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(a => (
+          <tr key={a.groupId}>
+            <td>{a.groupName}</td>
+            <td>{a.collectionName}</td>
+            <td>${a.totalFigureCostAUD.toFixed(2)}</td>
+            <td>${a.totalPaintCostAUD.toFixed(2)}</td>
+            <td>${a.totalBaseCostAUD.toFixed(2)}</td>
+            <td>${a.totalFlockingCostAUD.toFixed(2)}</td>
+            <td>${(a.postageInboundAUD || 0).toFixed(2)}</td>
+            <td>${(a.postageReturnAUD || 0).toFixed(2)}</td>
+            <td>${a.totalAUD.toFixed(2)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

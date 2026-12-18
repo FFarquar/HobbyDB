@@ -219,6 +219,19 @@ const basingCosts = [
   ...b,
 }));
 
+// ─── FLOCKING COSTS ───────────────────────────────────────────────────────────
+
+const flockingCosts = [
+  { sizeId: "base-40x20", costAUD: 0 },
+  { sizeId: "base-40x30", costAUD: 0 },
+  { sizeId: "base-60x30", costAUD: 0 },
+].map(f => ({
+  PK: "FLOCKCOST",
+  SK: `SIZE#${f.sizeId}`,
+  updatedAt: ts,
+  ...f,
+}));
+
 // ─── EXCHANGE RATES ───────────────────────────────────────────────────────────
 
 const exchangeRates = [
@@ -235,7 +248,7 @@ const exchangeRates = [
 
 // ─── INSERT ALL ───────────────────────────────────────────────────────────────
 
-const allItems = [...collections, ...groups, ...items, ...lookups, ...paintCosts, ...basingCosts, ...exchangeRates];
+const allItems = [...collections, ...groups, ...items, ...lookups, ...paintCosts, ...basingCosts, ...flockingCosts, ...exchangeRates];
 
 for (const item of allItems) {
   await ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));

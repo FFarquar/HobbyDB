@@ -153,7 +153,7 @@ function BasingCostsTab() {
   return (
     <div className="panel-body">
       <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>
-        Basing cost in AUD per base. Matrix: Base Material × Base Size.
+        Cost to purchase each base (excludes painting, flocking and glueing), in AUD. Matrix: Base Material × Base Size.
       </p>
       <div className="card">
         <div style={{ overflowX: 'auto' }}>
